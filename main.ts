@@ -23,9 +23,17 @@
 // shops sell cards/relics/potions and card removal; rest sites heal,
 // upgrade a card, or search for gold; eight strange events offer bargains
 // with curses attached; each act ends in a boss fight and a boss-relic
-// draft. Three keepers with distinct starter decks/relics, ascension
+// draft. v2 systems: Tide Combo meter (every 3rd card triggers a Lantern
+// Surge: +1 Energy, draw 1, +4 Block), elite modifiers (Armored,
+// Storm-touched, Brine-blooded, Gilded, Swift), three-phase bosses that
+// enrage at 66%/33% HP, rest-site Forge (temper, melt for gold, reforge
+// into a new card), Daily Climb date seed, Keeper's Ledger (run history,
+// lifetime stats, 18 achievements), map route forecast previewing the
+// best lit path to the boss, deck cost-curve and shop deck-check panels,
+// keyword tooltips with combo preview. 59 cards, 29 relics, 10 potions.
+// Three keepers with distinct starter decks/relics, ascension
 // 0-5, seeded runs, run auto-save and meta-progression in localStorage,
-// twelve achievements, win/lose ledgers with score and S/A/B/C rating,
+// win/lose ledgers with score and S/A/B/C rating,
 // particles, floating damage, screen shake and synthesized WebAudio
 // (bells, waves, lamp-flame) — no audio files, zero network requests.
 // Mouse and keyboard: 1-0 play cards, E ends the turn, D deck, Esc back,
