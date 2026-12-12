@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect x=%2232%22 y=%2222%22 width=%2236%22 height=%2256%22 rx=%228%22 fill=%22%231d3552%22 stroke=%22%23f4b942%22 stroke-width=%226%22/><circle cx=%2250%22 cy=%2250%22 r=%2213%22 fill=%22%23ffe9a8%22/></svg>">
+<title>Tidebound Lantern — a roguelike deckbuilder: climb the drowned lighthouse, build your deck, keep the light</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #071222; display: flex; align-items: center; justify-content: center; }
+  #game { display: block; touch-action: none; cursor: pointer; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Tidebound Lantern: a roguelike deckbuilder. Choose a keeper, chart a branching map of rooms through three acts of a drowned lighthouse, and fight turn-based card combat with 3 Energy a turn, a fanned hand, draw discard and exhaust piles, block, Brine-rot, Dimmed, Exposed and Flare, against enemies who telegraph their intents. Draft cards, relics and potions, rest, shop, bargain at strange events, and defeat each act's boss. Keys 1 to 0 play cards, E ends the turn, D opens the deck, Esc backs out, M mutes."></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/game.js"></script>
+</body>
+</html>
