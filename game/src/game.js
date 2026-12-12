@@ -29,6 +29,17 @@
 // floating damage, screen shake and a synthesized soundscape of bells,
 // waves and lamp-flame. Mouse and keyboard: 1-0 play cards, E ends the
 // turn, D opens the deck, Esc backs out, M mutes.
+//
+// v2 systems: a Tide Combo meter (every 3rd card each turn triggers a
+// Lantern Surge: +1 Energy, draw 1, 4 Block), elite modifiers (Armored,
+// Storm-touched, Brine-blooded, Gilded, Swift — telegraphed on the enemy
+// name plate), three-phase bosses that enrage at 66% and 33% HP, a rest
+// site Forge (temper/upgrade, melt a card for gold, reforge a card into a
+// new one), a Daily Climb with a date seed, a Keeper's Ledger (run
+// history, lifetime stats, 18 achievements), a map route forecast that
+// previews the best lit path to the boss, deck cost-curve readouts, and
+// keyword tooltips with combo preview on the selected/hovered card.
+// 59 cards, 29 relics, 10 potions, 18 enemy kinds.
 'use strict';
 
 // ---------------------------------------------------------------- utils
@@ -111,6 +122,19 @@ defCard('moontide', 'Moon Tide', 1, 'power', 'rare', 'moon', 240, 'Draw 1 extra 
 defCard('saltsaint', 'Salt Saint', 1, 'power', 'uncommon', 'halo', 52, 'Heal 3 HP at the start of every turn.', { power: { regen: 3 } }, { power: { regen: 5 } });
 defCard('stormheart', 'Storm Heart', 2, 'power', 'rare', 'storm', 258, 'At the start of your turn, apply 2 Brine-rot to ALL enemies.', { power: { poisonAll: 2 } }, { power: { poisonAll: 3 } });
 defCard('tidewall', 'Tidewall', 2, 'power', 'uncommon', 'wave', 190, 'Gain 4 Block at the start of every turn.', { power: { block: 4 } }, { power: { block: 6 } });
+// v2 cards: combo-friendly chains, prism/ward tech, storm payoffs
+defCard('galehook', 'Gale Hook', 1, 'attack', 'common', 'hook', 185, 'Deal 6 damage. Draw 1 card.', { dmg: 6, draw: 1 }, { dmg: 9 });
+defCard('prism', 'Prism Lens', 1, 'skill', 'uncommon', 'lens', 290, 'Gain 7 Block and 1 Ward. Draw 1.', { block: 7, ward: 1, draw: 1 }, { block: 10 });
+defCard('undertow', 'Undertow', 2, 'attack', 'uncommon', 'wave', 215, 'Deal 6 damage and apply 3 Brine-rot to ALL enemies.', { dmg: 6, aoe: 1, poison: 3 }, { dmg: 9, poison: 4 });
+defCard('sunspear', 'Sun Spear', 2, 'attack', 'uncommon', 'sun', 46, 'Deal 7 damage twice.', { dmg: 7, hits: 2 }, { dmg: 9 });
+defCard('tideledger', 'Tide Ledger', 0, 'skill', 'uncommon', 'book', 48, 'Gain 18 Gold. Draw 1. Exhaust.', { gold: 18, draw: 1, exhaust: 1 }, { gold: 30 });
+defCard('emberdance', 'Ember Dance', 1, 'skill', 'common', 'flame', 24, 'Gain 1 Flare and 6 Block.', { str: 1, block: 6 }, { block: 10 });
+defCard('deepanchor', 'Deep Anchor', 2, 'attack', 'common', 'anchor', 225, 'Deal 11 damage. Gain 8 Block.', { dmg: 11, block: 8 }, { dmg: 15, block: 11 });
+defCard('moonwell', 'Moonwell Draught', 1, 'skill', 'rare', 'moon', 250, 'Heal 6 HP. Gain 1 Energy. Exhaust.', { heal: 6, energy: 1, exhaust: 1 }, { heal: 10 });
+defCard('glassstorm', 'Glass Storm', 3, 'attack', 'rare', 'storm', 275, 'Deal 12 damage and apply 2 Exposed to ALL enemies.', { dmg: 12, aoe: 1, vuln: 2 }, { dmg: 16 });
+defCard('stormchoir', 'Storm Choir', 2, 'power', 'rare', 'bell', 262, 'Each turn: apply 2 Brine-rot to ALL and draw 1 extra card.', { power: { poisonAll: 2, draw: 1 } }, { cost: 1 });
+defCard('lanternkeeper', "Lanternkeeper's Oath", 1, 'power', 'uncommon', 'lantern', 44, 'Each turn: gain 3 Block and heal 2 HP.', { power: { block: 3, regen: 2 } }, { power: { block: 5, regen: 3 } });
+defCard('riptidequeen', 'Riptide Queen', 2, 'attack', 'rare', 'crown', 200, 'Deal 3 damage 3 times. Plus Brine-rot each hit.', { dmg: 3, hits: 3, dmgPerPoison: 1 }, { dmg: 5 });
 // curses / status
 defCard('waterlogged', 'Waterlogged', 0, 'curse', 'curse', 'drop', 210, 'Unplayable. The pages stick together.', { unplayable: 1 });
 defCard('cracked', 'Cracked Lens', 0, 'curse', 'curse', 'lens', 270, 'Unplayable. At end of turn, lose 1 HP if in hand.', { unplayable: 1, endHandSelf: 1 });
@@ -192,6 +216,10 @@ defRelic('stormglass', 'Storm Glass', 'storm', 255, 'Gain 1 Energy on the first 
 defRelic('ironlung', 'Iron Lung', 'anchor', 220, '+8 Max HP. Start combat with 4 Block.', { maxHp: 8, startBlock: 4 });
 defRelic('gullfeather', 'Gull Feather Charm', 'feather', 200, 'Start each combat with 1 Ward.', { startWard: 1 });
 defRelic('deeppockets', 'Deep Pockets', 'coin', 48, 'Gain 120 Gold now.', { goldNow: 120 });
+defRelic('tidecompass', 'Tide Compass', 'compass', 185, 'Draw 1 extra card and start with 5 Block each combat.', { drawFirst: 1, startBlock: 5 });
+defRelic('embercrown', 'Ember Crown', 'crown', 18, 'Start each combat with 1 Flare. Heal 4 HP after combat.', { startStr: 1, healAfter: 4 });
+defRelic('saltheart', 'Salt Heart', 'heart', 160, '+10 Max HP. Start each combat with 1 Ward.', { maxHp: 10, startWard: 1 });
+defRelic('stormkey', 'Storm Key', 'key', 255, 'Gain 1 Energy on turn 1. Start with 1 Steady.', { energyFirst: 1, startDex: 1 });
 // boss relics
 defRelic('greatlens', 'The Great Lens', 'lens', 45, 'Gain 1 Energy every turn. Rest sites no longer heal.', { energyTurn: 1, noRestHeal: 1, boss: 1 });
 defRelic('leviathanheart', 'Leviathan Heart', 'heart', 350, '+24 Max HP. Heal 24 now.', { maxHp: 24, boss: 1 });
@@ -199,6 +227,7 @@ defRelic('widowsveil', "Storm Widow's Veil", 'veil', 280, 'Draw 1 extra card eve
 defRelic('bellclapper', 'The Bell Clapper', 'bell', 40, 'Start each combat with 2 Flare and 2 Steady.', { startStr: 2, startDex: 2, boss: 1 });
 defRelic('drownedcrown', 'Drowned Crown', 'crown', 210, 'Gain 1 Energy every turn. Lose 1 potion slot.', { energyTurn: 1, potionSlot: -1, boss: 1 });
 defRelic('sunsplinter', 'Splinter of the Sun', 'sun', 48, 'Heal 10 HP after every combat. +10 Max HP.', { healAfter: 10, maxHp: 10, boss: 1 });
+defRelic('dawnengine', 'The Dawn Engine', 'gear', 42, 'Gain 1 Energy every turn and +12 Max HP.', { energyTurn: 1, maxHp: 12, boss: 1 });
 const RELIC_POOL = Object.values(RELICS).filter(r => !r.fx.boss);
 const BOSS_RELICS = Object.values(RELICS).filter(r => r.fx.boss);
 
@@ -213,6 +242,8 @@ defPotion('flare', 'Ember Tonic', 'flame', 18, 'Gain 2 Flare this combat.', { st
 defPotion('brinebomb', 'Brine Bomb', 'bomb', 120, 'Apply 8 Brine-rot to ALL enemies.', { poisonAll: 8 });
 defPotion('flash', 'Flash Powder', 'sun', 50, 'Deal 14 damage to ALL enemies.', { dmgAll: 14 });
 defPotion('dimming', 'Dimming Salts', 'moon', 280, 'Apply 2 Dimmed and 2 Exposed to ALL enemies.', { weakAll: 2, vulnAll: 2 });
+defPotion('wardtonic', 'Ward Tonic', 'shield', 285, 'Gain 2 Wards and 8 Block.', { ward: 2, block: 8 });
+defPotion('surge', 'Surge Phial', 'storm', 200, 'Gain 1 Energy and draw 2 cards.', { energy: 1, draw: 2 });
 
 // ---------------------------------------------------------------- enemies
 // moves: {k:'atk',dmg,hits} {k:'buff',str,block} {k:'debuff',weak,vuln,frail,silt}
@@ -337,7 +368,30 @@ const ACHIEVEMENTS = [
   ['flawless', 'Untouched Flame', 'Win an elite fight without losing HP'],
   ['ascension', 'Against the Storm', 'Win a run on Ascension 1 or higher'],
   ['poison', 'Brine Master', 'Have 20+ Brine-rot on one enemy'],
+  ['surge', 'Lantern Surge', 'Trigger a Tide Combo surge'],
+  ['forge', 'Forge Keeper', 'Temper, melt or reforge a card at a rest site'],
+  ['daily', 'Daily Keeper', 'Begin a Daily Climb'],
+  ['modifier', 'Marked Prey', 'Defeat an elite with a modifier'],
+  ['phase', 'Storm Breaker', 'Push a boss into its final phase'],
+  ['ledger', 'Full Ledger', 'Finish 5 runs'],
 ];
+// Elite modifiers: rolled per elite fight, shown on the name plate, real effects.
+const ELITE_MODIFIERS = [
+  { id: 'armored', label: 'ARMORED', desc: 'starts with 14 Block and 2 Barnacles', color: '#9fd8ff' },
+  { id: 'storm', label: 'STORM-TOUCHED', desc: '+2 Flare and 1 Ward', color: '#c9b8ff' },
+  { id: 'brine', label: 'BRINE-BLOODED', desc: 'regenerates 4 HP a turn', color: '#8fe388' },
+  { id: 'gilded', label: 'GILDED', desc: 'drops 70 extra Gold', color: '#ffd166' },
+  { id: 'swift', label: 'SWIFT', desc: '+1 Flare, strikes an extra time', color: '#ffb35c' },
+];
+const KEYWORDS = [
+  ['Brine-rot', 'poison: ticks down for damage each enemy turn'],
+  ['Dimmed', 'attacks deal 25% less'], ['Exposed', 'takes 50% more damage'],
+  ['Flare', '+damage on every hit'], ['Steady', '+Block on every gain'],
+  ['Frail', 'Block gains are 25% weaker'], ['Barnacles', 'thorns: attackers take damage'],
+  ['Ward', 'negates the next debuff'], ['Exhaust', 'removed for this combat'],
+  ['Block', 'absorbs damage, melts next turn'], ['Energy', 'lamp oil: refills each turn'],
+];
+function dailySeed() { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
 const NODE_TYPES = {
   combat: { icon: 'sword', label: 'Combat', hue: 12 },
   elite: { icon: 'skull', label: 'Elite', hue: 350 },
@@ -355,6 +409,7 @@ const SEED_PARAM = parseInt(params.get('seed') || '', 10);
 const meta = (() => { try { return JSON.parse(localStorage.getItem('tidebound-meta') || '{}'); } catch { return {}; } })();
 meta.ach = meta.ach || {}; meta.runs = meta.runs || 0; meta.wins = meta.wins || 0;
 meta.bestScore = meta.bestScore || 0; meta.ascUnlocked = meta.ascUnlocked || 0; meta.muted = !!meta.muted;
+meta.history = Array.isArray(meta.history) ? meta.history : [];
 function persistMeta() { try { localStorage.setItem('tidebound-meta', JSON.stringify(meta)); } catch { /* file play */ } }
 
 const G = {
@@ -437,7 +492,7 @@ function sfx(name) {
 }
 
 // ---------------------------------------------------------------- run setup
-function newRun(keeperIdx, asc, seed) {
+function newRun(keeperIdx, asc, seed, daily) {
   const k = KEEPERS[keeperIdx];
   const R = {
     keeper: keeperIdx, asc, seed, rngA: (seed ^ 0x9E3779B9) >>> 0,
@@ -445,7 +500,8 @@ function newRun(keeperIdx, asc, seed) {
     deck: k.deck.map(id => ({ id, up: 0 })),
     relics: [], potions: [null, null, null],
     act: 0, floor: 0, map: null, current: null, visited: [],
-    stats: { kills: 0, elites: 0, bosses: 0, combats: 0, cardsPlayed: 0, goldEarned: 0, dmgDealt: 0, dmgTaken: 0, rooms: 0, time: 0 },
+    daily: !!daily,
+    stats: { kills: 0, elites: 0, bosses: 0, combats: 0, cardsPlayed: 0, goldEarned: 0, dmgDealt: 0, dmgTaken: 0, rooms: 0, time: 0, surges: 0 },
     startedAt: Date.now(),
   };
   if (asc >= 2) { R.hp -= 8; }
@@ -454,7 +510,8 @@ function newRun(keeperIdx, asc, seed) {
   gainRelic(k.relic, true);
   R.map = genMap(R, 0);
   meta.runs++; persistMeta();
-  logMsg(`${k.name} begins the climb. Seed ${seed}.`);
+  logMsg(`${k.name} begins the climb. Seed ${seed}${daily ? ' · DAILY CLIMB' : ''}.`);
+  if (daily) unlockAch('daily');
   if (asc > 0) logMsg(`Ascension ${asc}: the storm leans closer.`);
   G.screen = 'map';
   saveRun();
@@ -611,7 +668,7 @@ function makeEnemy(id, idx) {
     id, idx, name: def.name, kind: def.kind, hue: def.hue, scale: def.scale, desc: def.desc,
     hp, maxHp: hp, block: 0, intent: null, lastMove: null, buffStreak: 0,
     st: { poison: 0, weak: 0, vuln: 0, str: 0, dex: 0, frail: 0, thorns: 0, regen: 0, ward: 0 },
-    x: 0, y: 0, flash: 0, dead: false, bobSeed: r.next() * TAU,
+    x: 0, y: 0, flash: 0, dead: false, bobSeed: r.next() * TAU, phase: 1, modifier: null,
   };
   rollIntent(e);
   return e;
@@ -635,12 +692,12 @@ function rollIntent(e) {
 function intentText(e) {
   const m = e.intent; if (!m) return '';
   switch (m.k) {
-    case 'atk': { const d = enemyAtkDmg(e); return '⚔ ' + d + (m.hits > 1 ? '×' + m.hits : ''); }
-    case 'buff': return '▲ ' + [m.str ? '+' + m.str + ' Flare' : '', m.block ? m.block + ' Block' : ''].filter(Boolean).join(' ');
-    case 'block': return '⛨ ' + (m.block || 0) + (m.str ? ' +' + m.str + ' Flare' : '');
-    case 'debuff': return '☾ ' + [m.weak ? m.weak + ' Dimmed' : '', m.vuln ? m.vuln + ' Exposed' : '', m.frail ? m.frail + ' Frail' : '', m.silt ? m.silt + ' Silt' : ''].filter(Boolean).join(' ');
-    case 'heal': return '✚ Heal ' + m.heal;
-    case 'summon': return '✦ Summon';
+    case 'atk': { const d = enemyAtkDmg(e); return '⚔ ATTACK ' + d + (m.hits > 1 ? '×' + m.hits : ''); }
+    case 'buff': return '▲ BUFF ' + [m.str ? '+' + m.str + ' Flare' : '', m.block ? m.block + ' Block' : ''].filter(Boolean).join(' ');
+    case 'block': return '⛨ BLOCK ' + (m.block || 0) + (m.str ? ' +' + m.str + ' Flare' : '');
+    case 'debuff': return '☾ CURSE ' + [m.weak ? m.weak + ' Dimmed' : '', m.vuln ? m.vuln + ' Exposed' : '', m.frail ? m.frail + ' Frail' : '', m.silt ? m.silt + ' Silt' : ''].filter(Boolean).join(' ');
+    case 'heal': return '✚ HEAL ' + m.heal;
+    case 'summon': return '✦ SUMMON';
     default: return '?';
   }
 }
@@ -658,7 +715,7 @@ function startCombat(node) {
     drawPile: r.shuffle(R.deck.map(c => ({ ...c }))),
     hand: [], discard: [], exhaust: [],
     energy: 3, maxEnergy: 3 + relicFxSum('energyTurn'),
-    turn: 0, block: 0, cardsThisTurn: 0, hpAtStart: R.hp,
+    turn: 0, block: 0, cardsThisTurn: 0, hpAtStart: R.hp, combo: 0, surges: 0, modifier: null,
     st: { poison: 0, weak: 0, vuln: 0, str: 0, dex: 0, frail: 0, thorns: 0, regen: 0, ward: 0 },
     powers: { energy: 0, draw: 0, block: 0, poisonAll: 0 },
     over: false,
@@ -669,6 +726,15 @@ function startCombat(node) {
   C.st.thorns += relicFxSum('startThorns');
   C.st.ward += relicFxSum('startWard');
   if (hasRelic('widowsveil')) C.st.weak += 1;
+  if (node.type === 'elite' && C.enemies[0]) {
+    const mod = r.pick(ELITE_MODIFIERS), e0 = C.enemies[0];
+    C.modifier = mod; e0.modifier = mod;
+    if (mod.id === 'armored') { e0.block += 14; e0.st.thorns += 2; }
+    if (mod.id === 'storm') { e0.st.str += 2; e0.st.ward += 1; }
+    if (mod.id === 'brine') e0.st.regen += 4;
+    if (mod.id === 'swift') { e0.st.str += 1; if (e0.intent && e0.intent.k === 'atk') e0.intent.hits = (e0.intent.hits || 1) + 1; }
+    logMsg(`Elite modifier: ${mod.label} — ${mod.desc}.`);
+  }
   layoutEnemies();
   G.screen = 'combat'; G.selected = -1; G.busy = false;
   const names = C.enemies.map(e => e.name).join(' + ');
@@ -710,7 +776,7 @@ function startPlayerTurn(first) {
   C.turn++;
   C.block = 0;
   C.energy = C.maxEnergy + C.powers.energy + (first ? relicFxSum('energyFirst') : 0);
-  C.cardsThisTurn = 0;
+  C.cardsThisTurn = 0; C.combo = 0;
   if (first) {
     C.block += relicFxSum('startBlock');
     const pa = relicFxSum('startPoisonAll');
@@ -764,6 +830,17 @@ function damageEnemy(e, raw, opts) {
   floater(e.x + (Math.random() - 0.5) * 40, e.y - 105, hpDmg > 0 ? '-' + hpDmg : 'Blocked', hpDmg > 0 ? '#ffd166' : '#9fd8ff', hpDmg >= 15 ? 30 : 22);
   burst(e.x, e.y - 40, hpDmg > 0 ? '#ffd166' : '#9fd8ff', hpDmg > 0 ? 14 : 6);
   if (hpDmg > 0) sfx('hit');
+  if (e.hp > 0 && e.id.startsWith('boss')) {
+    const frac = e.hp / e.maxHp;
+    const want = frac <= 0.33 ? 3 : frac <= 0.66 ? 2 : 1;
+    if (want > e.phase) {
+      e.phase = want; e.st.str += 2; e.block += 12;
+      floater(e.x, e.y - 165, `PHASE ${want} — IT ENRAGES!`, '#ffb3d9', 24);
+      logMsg(`${e.name} enters phase ${want}: +2 Flare, +12 Block.`);
+      burst(e.x, e.y - 60, '#ffb3d9', 46); sfx('bell'); G.shake = Math.max(G.shake, 6);
+      if (want === 3) unlockAch('phase');
+    }
+  }
   if (e.hp <= 0 && !e.dead) killEnemy(e);
   return hpDmg;
 }
@@ -871,6 +948,14 @@ function playCard(handIdx, targetEnemy) {
   if (def.type === 'power') { /* powers leave play */ }
   else if (fx.exhaust) { C.exhaust.push(inst); floater(1180, 470, 'Exhausted', '#c9b8ff', 15); }
   else C.discard.push(inst);
+  C.combo = C.cardsThisTurn % 3;
+  if (C.cardsThisTurn % 3 === 0 && aliveEnemies().length) {
+    C.surges++; R.stats.surges = (R.stats.surges || 0) + 1;
+    C.energy += 1; gainBlock(4, true); drawCards(1);
+    floater(640, 430, '✦ LANTERN SURGE! +1 Energy · draw 1 · +4 Block', '#ffe066', 21);
+    logMsg('Tide Combo x3 — Lantern Surge! +1 Energy, draw 1, +4 Block.');
+    burst(640, 430, '#ffe066', 40); sfx('power'); unlockAch('surge');
+  }
   if (checkPlayerDeath()) return true;
   if (!aliveEnemies().length) winCombat();
   return true;
@@ -1009,6 +1094,7 @@ function winCombat() {
   if (healAfter) healPlayer(healAfter);
   let gold = isBoss ? r.range(90, 120) : isElite ? r.range(55, 80) : r.range(14, 28) + R.act * 6;
   if (isElite && hasRelic('sailorsluck')) gold += 40;
+  if (isElite && C.modifier) { unlockAch('modifier'); if (C.modifier.id === 'gilded') gold += 70; }
   if (R.asc >= 3) gold = Math.round(gold * 0.85);
   const goldGot = gainGold(gold);
   let potionId = null;
@@ -1058,7 +1144,7 @@ function runScore(win) {
   const R = G.R;
   const timeSec = Math.floor((Date.now() - R.startedAt) / 1000) + (R.stats.time || 0);
   let s = R.floor * 45 + R.stats.kills * 18 + R.stats.elites * 160 + R.stats.bosses * 500
-    + R.gold + R.deck.length * 6 + R.relics.length * 55 + R.hp * 3 + R.asc * 400;
+    + R.gold + R.deck.length * 6 + R.relics.length * 55 + R.hp * 3 + R.asc * 400 + (R.daily ? 250 : 0) + (R.stats.surges || 0) * 12;
   if (win) s += 1500 + R.hp * 8;
   s = Math.max(0, Math.round(s - Math.min(600, timeSec)));
   const rating = s >= 4200 ? 'S' : s >= 3200 ? 'A' : s >= 2200 ? 'B' : s >= 1200 ? 'C' : 'D';
@@ -1075,6 +1161,11 @@ function endRun(win) {
     sfx('win');
   } else sfx('lose');
   meta.bestScore = Math.max(meta.bestScore, score);
+  meta.history.unshift({ win, score, rating, keeper: KEEPERS[R.keeper].name, act: R.act + 1,
+    floor: Math.max(1, R.floor), seed: R.seed, asc: R.asc, daily: !!R.daily,
+    kills: R.stats.kills, deck: R.deck.length, relics: R.relics.length });
+  meta.history = meta.history.slice(0, 12);
+  if (meta.history.length >= 5) unlockAch('ledger');
   persistMeta();
   clearSave();
   G.screen = win ? 'win' : 'over';
@@ -1189,6 +1280,7 @@ function usePotion(slot) {
   if (fx.energy) { C.energy += fx.energy; floater(120, 470, '+' + fx.energy + ' Energy', '#ffe066'); }
   if (fx.draw) drawCards(fx.draw);
   if (fx.str) { C.st.str += fx.str; floater(205, 170, '+' + fx.str + ' Flare', '#ffb35c'); }
+  if (fx.ward) { C.st.ward += fx.ward; floater(205, 180, '+' + fx.ward + ' Ward', '#d8b4ff'); }
   for (const e of aliveEnemies()) {
     if (fx.poisonAll) applyStatus(e, 'poison', fx.poisonAll);
     if (fx.weakAll) applyStatus(e, 'weak', fx.weakAll);
@@ -1254,8 +1346,8 @@ function wrapText(s, x, y, maxW, size, color, align, lineH, weight) {
 }
 function panel(x, y, w, h, fill, stroke) {
   rr(x, y, w, h, 12);
-  ctx.fillStyle = fill || 'rgba(8,18,34,0.82)'; ctx.fill();
-  ctx.strokeStyle = stroke || 'rgba(150,190,230,0.35)'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.fillStyle = fill || 'rgba(13,30,54,0.9)'; ctx.fill();
+  ctx.strokeStyle = stroke || 'rgba(170,210,250,0.5)'; ctx.lineWidth = 1.6; ctx.stroke();
 }
 function button(x, y, w, h, label, act, opts) {
   opts = opts || {};
@@ -1265,7 +1357,7 @@ function button(x, y, w, h, label, act, opts) {
   const grad = ctx.createLinearGradient(x, y, x, y + h);
   if (dis) { grad.addColorStop(0, '#2a3444'); grad.addColorStop(1, '#1c2432'); }
   else if (opts.primary) { grad.addColorStop(0, hov ? '#ffd98a' : '#f4b942'); grad.addColorStop(1, hov ? '#e89b2e' : '#c97e1e'); }
-  else { grad.addColorStop(0, hov ? '#2e4a6e' : '#1d3552'); grad.addColorStop(1, hov ? '#223c5c' : '#14263e'); }
+  else { grad.addColorStop(0, hov ? '#3d6390' : '#2a4a72'); grad.addColorStop(1, hov ? '#2e5078' : '#1b3352'); }
   ctx.fillStyle = grad; ctx.fill();
   ctx.strokeStyle = dis ? 'rgba(120,140,170,0.3)' : opts.primary ? '#ffe9b0' : 'rgba(160,200,240,0.55)';
   ctx.lineWidth = hov && !dis ? 2.2 : 1.4; ctx.stroke();
@@ -1332,7 +1424,7 @@ function drawIcon(name, x, y, s, color) {
 }
 function drawBackground(hue, scene) {
   const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, `hsl(${hue} 55% 9%)`); g.addColorStop(0.55, `hsl(${hue} 48% 16%)`); g.addColorStop(1, `hsl(${hue + 18} 60% 10%)`);
+  g.addColorStop(0, `hsl(${hue} 62% 17%)`); g.addColorStop(0.5, `hsl(${hue} 56% 27%)`); g.addColorStop(1, `hsl(${hue + 18} 64% 16%)`);
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   // stars + moon
   for (let i = 0; i < 130; i++) {
@@ -1348,9 +1440,47 @@ function drawBackground(hue, scene) {
   ctx.fillStyle = '#eef3ff'; ctx.beginPath(); ctx.arc(mx, my, 34, 0, TAU); ctx.fill();
   ctx.fillStyle = `hsl(${hue} 45% 78%)`;
   [[-12, -6, 7], [10, 8, 5], [14, -14, 4]].forEach(c => { ctx.beginPath(); ctx.arc(mx + c[0], my + c[1], c[2], 0, TAU); ctx.fill(); });
+  // aurora ribbons over the drowned coast
+  for (let band = 0; band < 3; band++) {
+    ctx.beginPath();
+    for (let x = 0; x <= W; x += 24) {
+      const y = 64 + band * 34 + Math.sin(x * 0.004 + G.t * 0.25 + band * 1.7) * 26;
+      x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    for (let x = W; x >= 0; x -= 24) {
+      const y = 108 + band * 34 + Math.sin(x * 0.004 + G.t * 0.25 + band * 1.7) * 26;
+      ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = `hsla(${150 + band * 55} 90% 68% / ${0.13 - band * 0.03})`;
+    ctx.fill();
+  }
+  // drowned gallery arches + far towers (mid-ground architecture)
+  ctx.fillStyle = `hsla(${hue} 45% 22% / 0.85)`;
+  for (let i = 0; i < 6; i++) {
+    const ax = 300 + i * 168, ah = 190 + hash2(i, 6, hue) * 130;
+    ctx.fillRect(ax, 540 - ah, 26, ah);
+    ctx.beginPath(); ctx.arc(ax + 62, 540 - ah + 8, 62, Math.PI, 0); ctx.lineTo(ax + 124, 540); ctx.lineTo(ax + 98, 540);
+    ctx.lineTo(ax + 98, 540 - ah + 8); ctx.arc(ax + 62, 540 - ah + 8, 36, 0, Math.PI, true);
+    ctx.lineTo(ax + 26, 540); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,214,130,0.5)';
+    ctx.fillRect(ax + 8, 540 - ah + 34, 10, 16);
+    ctx.fillStyle = `hsla(${hue} 45% 22% / 0.85)`;
+  }
+  // hanging harbour lanterns on a sagging line
+  ctx.strokeStyle = 'rgba(220,235,255,0.28)'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(120, 58); ctx.quadraticCurveTo(640, 128, 1160, 58); ctx.stroke();
+  for (let i = 0; i < 11; i++) {
+    const t = i / 10, lx2 = 120 + t * 1040, ly2 = 58 + Math.sin(t * Math.PI) * 52;
+    const sway = Math.sin(G.t * 1.6 + i * 1.3) * 3;
+    const lg2 = ctx.createRadialGradient(lx2 + sway, ly2 + 14, 2, lx2 + sway, ly2 + 14, 30);
+    lg2.addColorStop(0, 'rgba(255,226,160,0.75)'); lg2.addColorStop(1, 'rgba(255,200,100,0)');
+    ctx.fillStyle = lg2; ctx.beginPath(); ctx.arc(lx2 + sway, ly2 + 14, 30, 0, TAU); ctx.fill();
+    drawIcon('lantern', lx2 + sway, ly2 + 14, 20, i % 3 ? '#ffd166' : '#9fd8ff');
+  }
   // lighthouse silhouette + beam
   const lx = scene === 'menu' ? 118 : 66;
-  ctx.fillStyle = 'rgba(5,10,20,0.88)';
+  ctx.fillStyle = 'rgba(10,22,42,0.92)';
   ctx.beginPath();
   ctx.moveTo(lx - 34, 560); ctx.lineTo(lx - 20, 190); ctx.lineTo(lx + 20, 190); ctx.lineTo(lx + 34, 560); ctx.closePath(); ctx.fill();
   ctx.fillRect(lx - 27, 158, 54, 36);
@@ -1368,12 +1498,12 @@ function drawBackground(hue, scene) {
   lg.addColorStop(0, 'rgba(255,230,160,0.95)'); lg.addColorStop(1, 'rgba(255,200,90,0)');
   ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lx, 176, 46, 0, TAU); ctx.fill();
   // distant rocks + sea
-  ctx.fillStyle = 'rgba(6,14,26,0.9)';
+  ctx.fillStyle = 'rgba(12,30,52,0.92)';
   ctx.beginPath(); ctx.moveTo(0, 520);
   for (let x = 0; x <= W; x += 80) ctx.lineTo(x, 500 + hash2(x, 4, 8) * 42);
   ctx.lineTo(W, 560); ctx.lineTo(0, 560); ctx.closePath(); ctx.fill();
   for (let row = 0; row < 4; row++) {
-    ctx.strokeStyle = `hsla(${hue + 10} 70% ${52 + row * 7}% / ${0.34 - row * 0.05})`;
+    ctx.strokeStyle = `hsla(${hue + 10} 85% ${62 + row * 7}% / ${0.5 - row * 0.07})`;
     ctx.lineWidth = 2.4;
     ctx.beginPath();
     for (let x = 0; x <= W; x += 16) {
@@ -1472,10 +1602,10 @@ function drawCard(inst, x, y, w, h, opts) {
   ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = opts.hover ? 22 : 10; ctx.shadowOffsetY = 5;
   rr(0, 0, w, h, 12);
   const g = ctx.createLinearGradient(0, 0, 0, h);
-  if (def.type === 'attack') { g.addColorStop(0, '#5a2430'); g.addColorStop(1, '#2c1420'); }
-  else if (def.type === 'power') { g.addColorStop(0, '#3d2a5e'); g.addColorStop(1, '#1e1638'); }
-  else if (def.type === 'curse' || def.type === 'status') { g.addColorStop(0, '#33243d'); g.addColorStop(1, '#171021'); }
-  else { g.addColorStop(0, '#1d4258'); g.addColorStop(1, '#102636'); }
+  if (def.type === 'attack') { g.addColorStop(0, '#8a3346'); g.addColorStop(0.55, '#5c2434'); g.addColorStop(1, '#38182a'); }
+  else if (def.type === 'power') { g.addColorStop(0, '#5e4396'); g.addColorStop(0.55, '#43306e'); g.addColorStop(1, '#281c48'); }
+  else if (def.type === 'curse' || def.type === 'status') { g.addColorStop(0, '#4c3560'); g.addColorStop(1, '#241832'); }
+  else { g.addColorStop(0, '#2a6284'); g.addColorStop(0.55, '#1f4c68'); g.addColorStop(1, '#14324a'); }
   ctx.fillStyle = g; ctx.fill();
   ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
   ctx.strokeStyle = opts.selected ? '#ffe066' : RARITY_COLOR[def.rarity];
@@ -1491,7 +1621,7 @@ function drawCard(inst, x, y, w, h, opts) {
   const ax = 10, ay = 32, aw = w - 20, ah = h * 0.36;
   rr(ax, ay, aw, ah, 8);
   const ag = ctx.createLinearGradient(ax, ay, ax, ay + ah);
-  ag.addColorStop(0, `hsl(${def.hue} 65% 34%)`); ag.addColorStop(1, `hsl(${def.hue + 30} 70% 15%)`);
+  ag.addColorStop(0, `hsl(${def.hue} 78% 52%)`); ag.addColorStop(0.6, `hsl(${def.hue + 18} 74% 34%)`); ag.addColorStop(1, `hsl(${def.hue + 34} 72% 22%)`);
   ctx.fillStyle = ag; ctx.fill();
   ctx.save(); rr(ax, ay, aw, ah, 8); ctx.clip();
   ctx.globalAlpha = 0.35; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6;
@@ -1506,6 +1636,13 @@ function drawCard(inst, x, y, w, h, opts) {
   ctx.globalAlpha = 0.5; ctx.fillStyle = '#fff';
   for (let i = 0; i < 14; i++) { ctx.beginPath(); ctx.arc(ax + hash2(i, def.hue, 1) * aw, ay + hash2(i, 3, def.hue) * ah * 0.7, 1.1, 0, TAU); ctx.fill(); }
   ctx.globalAlpha = 1;
+  // art scene: low sun/moon + headland silhouettes behind the icon
+  ctx.fillStyle = 'rgba(255,240,200,0.9)';
+  ctx.beginPath(); ctx.arc(ax + aw * 0.78, ay + ah * 0.3, ah * 0.17, 0, TAU); ctx.fill();
+  ctx.fillStyle = 'rgba(8,20,38,0.55)';
+  ctx.beginPath(); ctx.moveTo(ax, ay + ah);
+  ctx.lineTo(ax + aw * 0.3, ay + ah * 0.55); ctx.lineTo(ax + aw * 0.52, ay + ah * 0.82);
+  ctx.lineTo(ax + aw * 0.74, ay + ah * 0.5); ctx.lineTo(ax + aw, ay + ah); ctx.closePath(); ctx.fill();
   const glow = ctx.createRadialGradient(w / 2, ay + ah / 2, 4, w / 2, ay + ah / 2, ah * 0.75);
   glow.addColorStop(0, `hsla(${def.hue} 95% 78% / 0.55)`); glow.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = glow; ctx.fillRect(ax, ay, aw, ah);
@@ -1514,9 +1651,34 @@ function drawCard(inst, x, y, w, h, opts) {
   rr(ax, ay, aw, ah, 8); ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1.2; ctx.stroke();
   // type banner
   const ty = ay + ah + 13;
-  txt(def.type.toUpperCase() + (def.target === 'enemy' && !fx.aoe ? ' · TARGET' : fx.aoe ? ' · ALL' : ''), w / 2, ty, 10.5, RARITY_COLOR[def.rarity], 'center', 800);
+  txt(def.type.toUpperCase() + (def.target === 'enemy' && !fx.aoe ? ' · TARGET' : fx.aoe ? ' · ALL' : '') + ' · ' + def.rarity.toUpperCase(), w / 2, ty, 10.5, RARITY_COLOR[def.rarity], 'center', 800);
+  // keyword chips (visible systems at a glance)
+  const chips = [];
+  if (fx.dmg) chips.push([fx.dmg + (fx.hits ? '×' + fx.hits : '') + ' DMG', '#ff9d9d']);
+  if (fx.block) chips.push([fx.block + ' BLOCK', '#9fd8ff']);
+  if (fx.poison) chips.push([fx.poison + ' ROT', '#8fe388']);
+  if (fx.weak) chips.push([fx.weak + ' DIM', '#c9b8ff']);
+  if (fx.vuln) chips.push([fx.vuln + ' EXP', '#ffb35c']);
+  if (fx.draw) chips.push(['DRAW ' + fx.draw, '#6fd3e7']);
+  if (fx.energy) chips.push(['+' + fx.energy + ' OIL', '#ffe066']);
+  if (fx.heal) chips.push(['HEAL ' + fx.heal, '#7fe8a8']);
+  if (fx.power) chips.push(['POWER', '#e7a6ff']);
+  if (fx.exhaust) chips.push(['EXHAUST', '#d8b4ff']);
+  const shown = chips.slice(0, 3);
+  if (shown.length) {
+    ctx.font = '800 9.5px Georgia, serif';
+    const widths = shown.map(c => ctx.measureText(c[0]).width + 14);
+    let chipX = w / 2 - (widths.reduce((a, b) => a + b, 0) + (shown.length - 1) * 5) / 2;
+    shown.forEach((c, i) => {
+      rr(chipX, ty + 8, widths[i], 15, 7);
+      ctx.fillStyle = 'rgba(6,14,26,0.72)'; ctx.fill();
+      ctx.strokeStyle = c[1]; ctx.lineWidth = 1.1; ctx.stroke();
+      txt(c[0], chipX + widths[i] / 2, ty + 16, 9.5, c[1], 'center', 800);
+      chipX += widths[i] + 5;
+    });
+  }
   // rules text
-  wrapText(cardText(inst), w / 2, ty + 20, w - 22, w > 150 ? 13.5 : 12.5, '#e8f1fc', 'center', 16.5, 550);
+  wrapText(cardText(inst), w / 2, ty + (shown.length ? 38 : 20), w - 22, w > 150 ? 13.5 : 12.5, '#f2f7ff', 'center', 16.5, 550);
   // cost orb
   ctx.beginPath(); ctx.arc(17, 17, 15, 0, TAU);
   const cg = ctx.createRadialGradient(12, 11, 2, 17, 17, 16);
@@ -1542,14 +1704,14 @@ function drawCard(inst, x, y, w, h, opts) {
   }
   ctx.restore();
 }
-function statusChips(st, x, y, alignRight) {
+function statusChips(st, x, y, alignRight, center) {
   const defs = [
     ['poison', 'Brine-rot', '#8fe388'], ['weak', 'Dimmed', '#c9b8ff'], ['vuln', 'Exposed', '#ffb35c'],
     ['str', 'Flare', '#ff9d5c'], ['dex', 'Steady', '#6fd3e7'], ['frail', 'Frail', '#e7a6ff'],
     ['thorns', 'Barnacles', '#a8d88a'], ['regen', 'Regen', '#7fe8a8'], ['ward', 'Ward', '#d8b4ff'],
   ];
   const active = defs.filter(d => st[d[0]] > 0);
-  let cx = alignRight ? x - active.length * 74 : x;
+  let cx = center ? x - active.length * 37 : alignRight ? x - active.length * 74 : x;
   for (const [k, label, color] of active) {
     rr(cx, y, 70, 21, 10);
     ctx.fillStyle = 'rgba(6,14,26,0.88)'; ctx.fill();
@@ -1567,7 +1729,7 @@ function drawKeeper(x, y, s, hue) {
   ctx.beginPath(); ctx.ellipse(0, 96 - bob, 52, 12, 0, 0, TAU); ctx.fill();
   // cloak
   const cg = ctx.createLinearGradient(0, -70, 0, 95);
-  cg.addColorStop(0, `hsl(${hue} 42% 27%)`); cg.addColorStop(1, `hsl(${hue} 52% 12%)`);
+  cg.addColorStop(0, `hsl(${hue} 52% 40%)`); cg.addColorStop(1, `hsl(${hue} 58% 20%)`);
   ctx.fillStyle = cg;
   ctx.beginPath();
   ctx.moveTo(0, -72);
@@ -1615,10 +1777,15 @@ function drawEnemyBody(e) {
   const s = e.scale, hue = e.hue;
   ctx.save(); ctx.translate(e.x, e.y + Math.sin(G.t * 1.7 + e.bobSeed) * 5); ctx.scale(s, s);
   if (e.flash > 0) { ctx.globalAlpha = 1; }
+  const aura = ctx.createRadialGradient(0, 0, 8, 0, 0, 104);
+  aura.addColorStop(0, `hsla(${hue} 90% 66% / 0.34)`); aura.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = aura; ctx.beginPath(); ctx.arc(0, 0, 104, 0, TAU); ctx.fill();
+  ctx.strokeStyle = `hsla(${hue} 90% 72% / 0.55)`; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.ellipse(0, 84, 72, 15, 0, 0, TAU); ctx.stroke();
   ctx.fillStyle = 'rgba(0,0,0,0.42)';
   ctx.beginPath(); ctx.ellipse(0, 82, 62, 13, 0, 0, TAU); ctx.fill();
-  const body = `hsl(${hue} 48% ${e.flash > 0.4 ? 62 : 32}%)`;
-  const dark = `hsl(${hue} 55% 18%)`, light = `hsl(${hue} 75% 58%)`;
+  const body = `hsl(${hue} 58% ${e.flash > 0.4 ? 72 : 44}%)`;
+  const dark = `hsl(${hue} 58% 24%)`, light = `hsl(${hue} 85% 68%)`;
   ctx.fillStyle = body; ctx.strokeStyle = dark; ctx.lineWidth = 3; ctx.lineJoin = 'round';
   const eyes = (pts, r) => {
     for (const p of pts) {
@@ -1831,7 +1998,7 @@ function drawMenu() {
     txt(k.name, x + w / 2, y + 196, 21, '#fff4d6', 'center', 800);
     txt(k.title, x + w / 2, y + 220, 13, '#9fd8ff', 'center', 600);
     txt(`♥ ${k.hp} HP · ${k.deck.length} cards · ${RELICS[k.relic].name}`, x + w / 2, y + 242, 12.5, '#ffd166', 'center', 700);
-    wrapText(k.blurb, x + w / 2, y + 262, w - 28, 12.5, '#cfe2f7', 'center', 16);
+    wrapText(k.blurb, x + w / 2, y + 258, w - 28, 12, '#cfe2f7', 'center', 15);
     G.buttons.push({ x, y, w, h, label: k.name, act: () => { G.keeperSel = i; sfx('click'); } });
   });
   // ascension + seed
@@ -1841,14 +2008,16 @@ function drawMenu() {
     const locked = a > meta.ascUnlocked;
     button(x, 504, 38, 36, locked ? '🔒' : String(a), () => { G.ascSel = a; sfx('click'); }, { disabled: locked, primary: G.ascSel === a, size: 15 });
   }
-  txt(['the honest climb', 'enemies hit harder', 'start wounded (-8 HP)', 'less gold from combat', 'start with a Curse', 'the storm itself'], 430, 558, 12.5, '#93a9c4', 'left', 500);
+  txt('Ascension ' + G.ascSel + ': ' + ['the honest climb', 'enemies hit harder', 'start wounded (-8 HP)', 'less gold from combat', 'start with a Curse', 'the storm itself'][G.ascSel], 430, 558, 12.5, '#93a9c4', 'left', 600);
   txt('Seed ' + G.menuSeed, 760, 522, 15, '#d7e6f7', 'left', 700);
   button(872, 504, 96, 36, '↻ New seed', () => { G.menuSeed = Math.floor(Math.random() * 1000000000); sfx('click'); }, { size: 13.5 });
-  button(440, 584, 300, 58, '⚓  BEGIN THE CLIMB', () => { audio(); newRun(G.keeperSel, G.ascSel, G.menuSeed); sfx('bell'); }, { primary: true, size: 20 });
-  if (G.hasSave) button(760, 584, 220, 58, 'Continue saved run', () => { if (loadRun()) sfx('bell'); }, { size: 16 });
-  button(292, 584, 132, 58, 'How to play', () => { G.prevScreen = 'menu'; G.screen = 'help'; }, { size: 15 });
-  txt(`Runs ${meta.runs} · Victories ${meta.wins} · Best score ${meta.bestScore} · Achievements ${Object.keys(meta.ach).length}/${ACHIEVEMENTS.length} · Ascension unlocked ${meta.ascUnlocked}`, 640, 676, 14, '#a9c2dc', 'center', 600);
-  txt('Mouse + keyboard · 1-0 play cards · E end turn · D deck · Esc back · M mute · Zero network, progress saved locally', 640, 700, 12.5, '#7189a6', 'center', 500);
+  button(440, 576, 300, 54, '⚓  BEGIN THE CLIMB', () => { audio(); newRun(G.keeperSel, G.ascSel, G.menuSeed); sfx('bell'); }, { primary: true, size: 20 });
+  if (G.hasSave) button(760, 576, 220, 54, 'Continue saved run', () => { if (loadRun()) sfx('bell'); }, { size: 16 });
+  button(292, 576, 132, 54, 'How to play', () => { G.prevScreen = 'menu'; G.screen = 'help'; }, { size: 15 });
+  button(440, 638, 300, 42, `☀ DAILY CLIMB · seed ${dailySeed()}`, () => { audio(); newRun(G.keeperSel, G.ascSel, dailySeed(), true); sfx('bell'); }, { size: 15.5 });
+  button(760, 638, 220, 42, `Keeper's Ledger (${Object.keys(meta.ach).length}/${ACHIEVEMENTS.length})`, () => { G.prevScreen = 'menu'; G.screen = 'ledger'; sfx('click'); }, { size: 14.5 });
+  button(292, 638, 132, 42, 'Systems', () => { G.prevScreen = 'menu'; G.screen = 'help'; }, { size: 14.5 });
+  txt(`Runs ${meta.runs} · Victories ${meta.wins} · Best score ${meta.bestScore} · Achievements ${Object.keys(meta.ach).length}/${ACHIEVEMENTS.length} · Ascension unlocked ${meta.ascUnlocked} · 1-0 cards · E end turn · D deck · M mute`, 640, 700, 13, '#a9c2dc', 'center', 600);
 }
 function drawHelp() {
   drawBackground(215, 'menu');
@@ -1859,19 +2028,70 @@ function drawHelp() {
     ['Combat', 'You have 3 Energy (lamp oil) each turn and draw 5 cards. Click a card, then click a target if it needs one — or press 1-0. Enemies telegraph their intent above their heads: ⚔ attack, ⛨ block, ▲ buff, ☾ debuff. Press E to end your turn.'],
     ['Statuses', 'Brine-rot poisons each turn. Dimmed weakens attacks by 25%. Exposed takes 50% more damage. Flare is Strength, Steady is Dexterity, Frail weakens Block, Barnacles are Thorns, Wards negate debuffs.'],
     ['Building', 'After combat choose 1 of 3 cards (or skip — a lean deck is a strong deck). Rest sites heal or upgrade a card. Shops sell cards, relics, potions and card removal. Potions sit in the top bar; click to use.'],
-    ['Meta', 'Win to unlock the next Ascension. Seeds make runs shareable: same seed, same lighthouse. Your run auto-saves on the map; achievements and best scores persist.'],
+    ['Combo & Forge', 'Every 3rd card each turn triggers a Lantern Surge (+1 Energy, draw 1, +4 Block). Elites carry modifiers (Armored, Gilded, Storm-touched…); bosses enrage in phases at 66% and 33% HP. Rest sites are Forges: temper a card, melt one for gold, or reforge it into a new card.'],
+    ['Meta', 'Win to unlock the next Ascension. The Daily Climb uses today\'s date as its seed — same lighthouse for everyone. The Keeper\'s Ledger tracks run history and 18 achievements; the map\'s gold dashes forecast your best route to the boss.'],
   ];
-  let y = 158;
+  let y = 150;
   for (const [h, b] of lines) {
     txt(h, 240, y, 17, '#ffd166', 'left', 800);
     const n = wrapText(b, 240, y + 24, 800, 14.5, '#d7e6f7', 'left', 20);
-    y += 34 + n * 20 + 14;
+    y += 30 + n * 20 + 10;
   }
   button(540, 588, 200, 46, 'Back', () => { G.screen = G.prevScreen === 'help' ? 'menu' : G.prevScreen; }, { primary: true, size: 17 });
+}
+function drawLedger() {
+  drawBackground(215, 'menu');
+  txt("KEEPER'S LEDGER", 640, 66, 38, '#ffe9b0', 'center', 900);
+  txt(`Runs ${meta.runs} · Victories ${meta.wins} · Best score ${meta.bestScore} · Ascension unlocked ${meta.ascUnlocked} · Daily seed today ${dailySeed()}`,
+    640, 100, 15, '#bfe9ff', 'center', 700);
+  panel(36, 122, 800, 528, 'rgba(10,26,50,0.92)', 'rgba(255,209,102,0.55)');
+  txt(`Achievements ${Object.keys(meta.ach).length} / ${ACHIEVEMENTS.length}`, 60, 148, 19, '#ffe9b0', 'left', 900);
+  ACHIEVEMENTS.forEach(([id, name, desc], i) => {
+    const col = i % 3, row = Math.floor(i / 3);
+    const x = 56 + col * 262, y = 170 + row * 78, got = !!meta.ach[id];
+    panel(x, y, 248, 66, got ? 'rgba(38,52,26,0.95)' : 'rgba(14,26,46,0.92)', got ? '#ffd166' : 'rgba(120,150,190,0.4)');
+    drawIcon(got ? 'crown' : 'lens', x + 28, y + 33, 34, got ? '#ffd166' : '#5a7292');
+    txt(name, x + 54, y + 22, 13.5, got ? '#fff4d6' : '#8fa3ba', 'left', 850);
+    wrapText(desc, x + 54, y + 42, 184, 11, got ? '#d7e6f7' : '#7189a6', 'left', 14);
+  });
+  panel(856, 122, 388, 528, 'rgba(10,26,50,0.92)', 'rgba(140,220,255,0.55)');
+  txt('Recent runs', 880, 148, 19, '#ffe9b0', 'left', 900);
+  if (!meta.history.length) txt('No finished runs yet — the ledger is blank, the lamp is waiting.', 880, 190, 13.5, '#a9c2dc', 'left', 600);
+  meta.history.slice(0, 8).forEach((h, i) => {
+    const y = 182 + i * 58;
+    panel(876, y, 348, 50, h.win ? 'rgba(38,52,26,0.92)' : 'rgba(30,24,48,0.92)', h.win ? '#ffd166' : 'rgba(150,140,200,0.45)');
+    txt(`${h.rating} · ${h.score}`, 892, y + 17, 15, h.win ? '#ffe066' : '#c9b8ff', 'left', 900);
+    txt(`${h.win ? 'DAWN' : 'DARK'} · ${h.keeper}${h.daily ? ' · DAILY' : ''}`, 1208, y + 17, 12.5, '#d7e6f7', 'right', 800);
+    txt(`Act ${h.act} · Floor ${h.floor} · Kills ${h.kills} · Deck ${h.deck} · Relics ${h.relics} · Seed ${h.seed}`, 892, y + 37, 11.5, '#a9c2dc', 'left', 600);
+  });
+  button(540, 662, 200, 44, 'Back  [Esc]', () => { G.screen = 'menu'; }, { primary: true, size: 16 });
 }
 function mapNodePos(n) {
   if (n.type === 'boss') return { x: 640, y: 122 };
   return { x: 640 + (n.col - 3) * 84 + n.jx, y: 632 - n.row * 41 + n.jy };
+}
+function routeForecast() {
+  const R = G.R, nodes = R.map.nodes;
+  const score = { combat: 1, elite: 3, rest: 4, shop: 3, event: 2, treasure: 5, boss: 6 };
+  const memo = {};
+  const best = (key) => {
+    if (memo[key]) return memo[key];
+    const node = nodes[key];
+    if (!node || node.type === 'boss') return memo[key] = { path: [key], value: score.boss };
+    let top = null;
+    for (const nk of node.next) {
+      const sub = best(nk);
+      const cand = { path: [key, ...sub.path], value: (score[node.type] || 1) + sub.value };
+      if (!top || cand.value > top.value) top = cand;
+    }
+    return memo[key] = top || { path: [key], value: score[node.type] || 1 };
+  };
+  let top = null;
+  for (const k of reachableKeys()) { const cand = best(k); if (!top || cand.value > top.value) top = cand; }
+  if (!top) return { path: [], counts: {}, value: 0 };
+  const counts = {};
+  for (const k of top.path) { const t = nodes[k].type; counts[t] = (counts[t] || 0) + 1; }
+  return { path: top.path, counts, value: top.value };
 }
 function drawMap() {
   const R = G.R, act = ACTS[R.act];
@@ -1895,6 +2115,18 @@ function drawMap() {
       ctx.quadraticCurveTo((a.x + b.x) / 2, (a.y + b.y) / 2 - 8, b.x, b.y);
       ctx.stroke(); ctx.setLineDash([]);
     }
+  }
+  // route forecast: glowing preview of the best lit path to the boss
+  const forecast = routeForecast();
+  if (forecast.path.length > 1) {
+    ctx.strokeStyle = 'rgba(255,224,102,0.95)'; ctx.lineWidth = 4.4; ctx.setLineDash([10, 7]);
+    ctx.lineDashOffset = -G.t * 26;
+    ctx.beginPath();
+    forecast.path.forEach((k, i) => {
+      const p = mapNodePos(nodes[k]);
+      i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y);
+    });
+    ctx.stroke(); ctx.setLineDash([]);
   }
   G.nodeRects = [];
   for (const [k, n] of Object.entries(nodes)) {
@@ -1943,10 +2175,20 @@ function drawMap() {
     if (n) { rr(112, y - 7, Math.max(10, 104 * n / Math.max(1, R.deck.length)), 13, 6); ctx.fillStyle = color; ctx.fill(); }
     txt(String(n), 226, y, 13, color, 'left', 800);
   });
-  txt(`Relics (${R.relics.length})`, 32, 372, 14, '#ffe9b0', 'left', 800);
-  drawRelicRow(28, 388);
-  txt(`Kills ${R.stats.kills} · Elites ${R.stats.elites} · Bosses ${R.stats.bosses}`, 32, 492, 12.5, '#a9c2dc', 'left', 550);
-  txt(`Cards played ${R.stats.cardsPlayed} · Gold earned ${R.stats.goldEarned}`, 32, 514, 12.5, '#a9c2dc', 'left', 550);
+  const curve = [0, 0, 0, 0];
+  let costSum = 0;
+  for (const c of R.deck) { const cc = Math.min(3, cardCost(c)); curve[cc]++; costSum += cardCost(c); }
+  txt(`Cost curve · avg ${(costSum / Math.max(1, R.deck.length)).toFixed(1)} Energy`, 32, 356, 13, '#ffe9b0', 'left', 800);
+  curve.forEach((n2, i) => {
+    const x = 40 + i * 52, bh = Math.max(3, Math.min(30, n2 * 3.4));
+    rr(x, 406 - bh, 34, bh, 4); ctx.fillStyle = ['#6fd3e7', '#ffd166', '#ff9d5c', '#ff5c8a'][i]; ctx.fill();
+    txt(String(n2), x + 17, 398 - bh, 12, '#fff', 'center', 900);
+    txt(i === 3 ? '3+' : String(i), x + 17, 418, 11.5, '#a9c2dc', 'center', 800);
+  });
+  txt(`Relics (${R.relics.length})`, 32, 446, 14, '#ffe9b0', 'left', 800);
+  drawRelicRow(28, 458);
+  txt(`Kills ${R.stats.kills} · Elites ${R.stats.elites} · Bosses ${R.stats.bosses} · Surges ${R.stats.surges || 0}`, 32, 508, 12, '#a9c2dc', 'left', 550);
+  txt(`Cards played ${R.stats.cardsPlayed} · Gold earned ${R.stats.goldEarned}`, 32, 528, 12, '#a9c2dc', 'left', 550);
   button(32, 540, 220, 40, `View deck (${R.deck.length})  [D]`, () => openDeckView('Your Deck', R.deck, null), { size: 14.5 });
   button(32, 590, 220, 40, 'Save & main menu', () => { saveRun(); G.screen = 'menu'; G.R = null; }, { size: 14.5 });
   button(32, 640, 220, 40, 'How to play', () => { G.prevScreen = 'map'; G.screen = 'help'; }, { size: 14.5 });
@@ -1962,10 +2204,24 @@ function drawMap() {
     txt(def.label, 1080, y - 7, 14, '#eaf3ff', 'left', 700);
     txt({ combat: 'cards + gold', elite: 'relic reward', rest: 'heal / upgrade', shop: 'spend gold', event: 'a strange bargain', treasure: 'relic + gold', boss: 'end of the act' }[type], 1080, y + 11, 11.5, '#93a9c4', 'left', 500);
   });
-  txt('Route so far', 1030, 452, 15, '#ffe9b0', 'left', 800);
+  txt('✦ Route Forecast', 1030, 452, 15.5, '#ffe066', 'left', 900);
+  txt('gold dashes = best lit path', 1030, 474, 11.5, '#93a9c4', 'left', 600);
+  const fc = forecast.counts;
+  const fcRows = [
+    ['Rooms to boss', String(Math.max(0, forecast.path.length))],
+    ['Elites (relics)', String(fc.elite || 0)],
+    ['Rests / Shops', `${fc.rest || 0} / ${fc.shop || 0}`],
+    ['Treasure / Events', `${fc.treasure || 0} / ${fc.event || 0}`],
+    ['Route value', String(forecast.value)],
+  ];
+  fcRows.forEach(([a, b], i) => {
+    const y = 500 + i * 24;
+    txt(a, 1030, y, 12.5, '#cfe2f7', 'left', 600);
+    txt(b, 1246, y, 13.5, '#ffe9b0', 'right', 900);
+  });
+  txt('Route so far', 1030, 632, 13.5, '#ffe9b0', 'left', 800);
   const route = R.visited.map(key => NODE_TYPES[R.map.nodes[key].type].label).join(' → ') || '—';
-  wrapText(route, 1030, 478, 218, 12.5, '#cfe2f7', 'left', 18);
-  drawLog(1012, 548, 252);
+  wrapText(route, 1030, 654, 218, 11.5, '#cfe2f7', 'left', 16);
 }
 function incomingDamage() {
   if (!G.C) return 0;
@@ -1983,10 +2239,16 @@ function drawCombat() {
   drawTopBar();
   drawRelicRow(16, 54);
   drawLog(16, 100, 302);
-  // arena floor
-  ctx.fillStyle = 'rgba(6,14,26,0.55)';
+  // arena floor: glowing tide-rune platform
+  ctx.fillStyle = 'rgba(16,40,68,0.72)';
   ctx.beginPath(); ctx.ellipse(640, 478, 560, 52, 0, 0, TAU); ctx.fill();
-  ctx.strokeStyle = 'rgba(150,190,230,0.25)'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.strokeStyle = 'rgba(140,220,255,0.55)'; ctx.lineWidth = 2.4; ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,209,102,0.4)'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.ellipse(640, 478, 470, 40, 0, 0, TAU); ctx.stroke();
+  for (let i = 0; i < 24; i++) {
+    const a = i / 24 * TAU + G.t * 0.12;
+    drawIcon(i % 3 ? 'flame' : 'wave', 640 + Math.cos(a) * 515, 478 + Math.sin(a) * 46, 13, 'rgba(255,226,160,0.75)');
+  }
   // keeper
   drawKeeper(212, 336, 1.12, KEEPERS[R.keeper].hue);
   txt(KEEPERS[R.keeper].name, 212, 468, 15, '#fff4d6', 'center', 800);
@@ -2022,17 +2284,17 @@ function drawCombat() {
     }
     drawEnemyBody(e);
     // intent bubble
-    const iy = Math.max(96, e.y - 128 * e.scale);
+    const iy = Math.max(120, e.y - 118 * e.scale);
     const label = intentText(e);
-    ctx.font = '800 15px Georgia, serif';
-    const tw = ctx.measureText(label).width + 30;
-    rr(e.x - tw / 2, iy - 17, tw, 34, 16);
+    ctx.font = '800 16.5px Georgia, serif';
+    const tw = ctx.measureText(label).width + 34;
+    rr(e.x - tw / 2, iy - 19, tw, 38, 18);
     ctx.fillStyle = e.intent.k === 'atk' ? 'rgba(84,22,30,0.94)' : e.intent.k === 'debuff' ? 'rgba(52,30,84,0.94)' : 'rgba(18,44,66,0.94)';
     ctx.fill();
     ctx.strokeStyle = e.intent.k === 'atk' ? '#ff8fa3' : '#bfe9ff'; ctx.lineWidth = 1.8; ctx.stroke();
     ctx.beginPath(); ctx.moveTo(e.x - 8, iy + 17); ctx.lineTo(e.x + 8, iy + 17); ctx.lineTo(e.x, iy + 28); ctx.closePath();
     ctx.fillStyle = 'rgba(20,30,48,0.94)'; ctx.fill();
-    txt(label, e.x, iy + 1, 15, '#fff', 'center', 800);
+    txt(label, e.x, iy + 1, 16.5, '#fff', 'center', 850);
     const nameY = Math.min(e.y + 108 * e.scale, 446);
     txt(e.name, e.x, nameY, 15, '#fff4d6', 'center', 800);
     // hp bar
@@ -2047,11 +2309,50 @@ function drawCombat() {
       ctx.fillStyle = '#1d4a6e'; ctx.fill(); ctx.strokeStyle = '#9fd8ff'; ctx.lineWidth = 2; ctx.stroke();
       txt(String(e.block), bx - 16, by + 9, 12.5, '#fff', 'center', 900);
     }
-    statusChips(e.st, e.x - 74, by + 22);
+    statusChips(e.st, e.x, by + 22, false, true);
+    if (e.modifier) {
+      ctx.font = '900 11.5px Georgia, serif';
+      const mw = ctx.measureText('✦ ' + e.modifier.label).width + 22;
+      rr(e.x - mw / 2, iy + 26, mw, 21, 10);
+      ctx.fillStyle = 'rgba(10,20,38,0.94)'; ctx.fill();
+      ctx.strokeStyle = e.modifier.color; ctx.lineWidth = 1.7; ctx.stroke();
+      txt('✦ ' + e.modifier.label, e.x, iy + 37, 11.5, e.modifier.color, 'center', 900);
+    }
+    if (e.id.startsWith('boss')) {
+      const label2 = `BOSS PHASE ${e.phase}/3${e.phase >= 3 ? ' · ENRAGED' : ' · enrages 66% / 33%'}`;
+      ctx.font = '900 12px Georgia, serif';
+      const pw = ctx.measureText(label2).width + 64;
+      rr(e.x - pw / 2, iy + 26, pw, 23, 11);
+      ctx.fillStyle = 'rgba(42,14,34,0.94)'; ctx.fill();
+      ctx.strokeStyle = '#ff8fb3'; ctx.lineWidth = 1.7; ctx.stroke();
+      for (let ph = 1; ph <= 3; ph++) {
+        ctx.beginPath(); ctx.arc(e.x - pw / 2 + 16 + (ph - 1) * 17, iy + 38, 6.5, 0, TAU);
+        ctx.fillStyle = ph <= e.phase ? '#ff5c8a' : 'rgba(60,40,70,0.95)'; ctx.fill();
+        ctx.strokeStyle = '#ffb3d9'; ctx.lineWidth = 1.3; ctx.stroke();
+      }
+      txt(label2, e.x + 26, iy + 38, 12, '#ffd3e2', 'center', 900);
+    }
     G.enemyRects.push({ x: e.x - 82 * e.scale, y: e.y - 108 * e.scale, w: 164 * e.scale, h: 216 * e.scale, enemy: e });
   }
-  txt(C.nodeType === 'boss' ? '⚑ BOSS FIGHT' : C.nodeType === 'elite' ? '⚑ ELITE FIGHT' : `Turn ${C.turn}`, 640, 66, 17, C.nodeType === 'combat' ? '#a9c2dc' : '#ffb3d9', 'center', 900);
-  if (targeting) txt('Choose a target — click an enemy (Esc to cancel)', 640, 92, 15, '#ffe066', 'center', 800);
+  // combat banner: fight type, turn, Tide Combo meter, incoming forecast
+  const incNow = incomingDamage();
+  panel(408, 52, 464, 46, 'rgba(10,26,50,0.92)', C.nodeType === 'combat' ? 'rgba(140,220,255,0.6)' : '#ff8fb3');
+  txt(C.nodeType === 'boss' ? '⚑ BOSS FIGHT' : C.nodeType === 'elite' ? '⚑ ELITE FIGHT' : '⚔ COMBAT', 428, 66, 16, C.nodeType === 'combat' ? '#bfe9ff' : '#ffb3d9', 'left', 900);
+  txt(`Turn ${C.turn}`, 428, 87, 12.5, '#a9c2dc', 'left', 700);
+  txt('TIDE COMBO', 566, 66, 11.5, '#ffe066', 'left', 900);
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath(); ctx.arc(580 + i * 30, 87, 10, 0, TAU);
+    ctx.fillStyle = i < C.combo ? '#ffe066' : 'rgba(40,54,80,0.95)'; ctx.fill();
+    ctx.strokeStyle = '#ffe9b0'; ctx.lineWidth = 1.6; ctx.stroke();
+    drawIcon('flame', 580 + i * 30, 87, 13, i < C.combo ? '#7a3c05' : '#5a7292');
+  }
+  txt(C.combo === 2 ? 'SURGE next!' : '3rd card surges', 668, 87, 11.5, C.combo === 2 ? '#ffe066' : '#93a9c4', 'left', 850);
+  txt(incNow > 0 ? `Incoming ${incNow}` : 'No incoming', 852, 66, 14.5, incNow > C.block ? '#ff9d9d' : '#a8ffc9', 'right', 900);
+  txt(incNow > 0 ? (incNow > C.block ? `net ${incNow - C.block} dmg` : 'fully blocked') : 'safe to build', 852, 87, 11.5, '#a9c2dc', 'right', 700);
+  if (targeting) {
+    panel(322, 248, 304, 30, 'rgba(10,26,50,0.94)', '#ffe066');
+    txt('◎ Choose a target — click an enemy', 474, 264, 13.5, '#ffe066', 'center', 900);
+  }
   // energy orb
   const ex = 104, ey = 612;
   const og = ctx.createRadialGradient(ex - 12, ey - 14, 6, ex, ey, 52);
@@ -2077,27 +2378,45 @@ function drawCombat() {
   pile(1096, 'DISCARD', C.discard.length, 28, () => openDeckView('Discard Pile', C.discard, null));
   pile(1184, 'EXHAUST', C.exhaust.length, 270, () => openDeckView('Exhaust Pile', C.exhaust, null));
   // end turn + incoming
-  const inc = incomingDamage();
-  txt(inc > 0 ? `Incoming: ${inc} damage` : 'No incoming damage', 1152, 486, 14, inc > C.block ? '#ff9d9d' : '#a9c2dc', 'center', 750);
+  txt(`Deck ${R.deck.length} · Hand ${C.hand.length} · Surges ${C.surges}`, 1152, 486, 13, '#bfe9ff', 'center', 800);
   button(1072, 502, 160, 54, G.busy ? 'Gloom moves…' : 'END TURN  [E]', () => endTurn(), { primary: !G.busy, disabled: G.busy, size: 17 });
   // hand fan
   G.cardRects = [];
   const n = C.hand.length;
-  const cw = 140, ch = 198;
-  const spacing = n <= 1 ? 0 : Math.min(130, 680 / (n - 1));
+  const cw = 146, ch = 206;
+  const spacing = n <= 1 ? 0 : Math.min(132, 664 / (n - 1));
   const startX = 640 - spacing * (n - 1) / 2;
   C.hand.forEach((inst, i) => {
     const cx = startX + i * spacing;
     const rot = (i - (n - 1) / 2) * 0.045;
     const hov = G.mouse.x >= cx - cw / 2 && G.mouse.x <= cx + cw / 2 && G.mouse.y >= 500 && G.mouse.y <= 716;
     const sel = G.selected === i;
-    const y = 508 + Math.abs(i - (n - 1) / 2) * 7 - (hov || sel ? 34 : 0);
+    const y = 502 + Math.abs(i - (n - 1) / 2) * 7 - (hov || sel ? 38 : 0);
     const cost = cardCost(inst), fx = cardFx(inst);
     const playable = !fx.unplayable && cost <= C.energy && !G.busy;
     drawCard(inst, cx - cw / 2, y, cw, ch, { rot: hov || sel ? 0 : rot, hover: hov, selected: sel, playable, keyHint: String((i + 1) % 10) });
     G.cardRects.push({ x: cx - cw / 2, y, w: cw, h: ch, idx: i });
   });
   if (!n) txt(G.busy ? 'The gloom is moving…' : 'No cards in hand — end your turn.', 640, 620, 17, '#a9c2dc', 'center', 650);
+  // keyword tooltip for selected / hovered card, with combo preview
+  let tipIdx = G.selected;
+  if (tipIdx < 0) {
+    for (let i = G.cardRects.length - 1; i >= 0; i--) {
+      const r = G.cardRects[i];
+      if (G.mouse.x >= r.x && G.mouse.x <= r.x + r.w && G.mouse.y >= r.y && G.mouse.y <= r.y + r.h) { tipIdx = r.idx; break; }
+    }
+  }
+  if (tipIdx >= 0 && C.hand[tipIdx]) {
+    const inst = C.hand[tipIdx], text = cardText(inst) + ' ' + CARDS[inst.id].name;
+    const found = KEYWORDS.filter(([k]) => text.includes(k)).slice(0, 3);
+    const surgeNext = (C.cardsThisTurn + 1) % 3 === 0;
+    panel(322, 104, 304, 34 + Math.max(1, found.length) * 19 + 22, 'rgba(8,22,44,0.96)', '#ffe066');
+    txt('✦ ' + cardName(inst) + ' — ' + cardCost(inst) + ' Energy', 338, 122, 14.5, '#ffe9b0', 'left', 900);
+    if (found.length) found.forEach(([k, d], i) => txt(`${k}: ${d}`, 338, 144 + i * 19, 11.5, '#d7e6f7', 'left', 600));
+    else txt('No keywords — pure numbers.', 338, 144, 12, '#d7e6f7', 'left', 600);
+    txt(surgeNext ? 'Combo: THIS card triggers Lantern Surge!' : `Combo ${C.combo}/3 — surge on card ${3 - C.combo} more`,
+      338, 144 + Math.max(1, found.length) * 19 + 2, 11.5, surgeNext ? '#ffe066' : '#93a9c4', 'left', 850);
+  }
 }
 
 function drawReward() {
@@ -2128,14 +2447,20 @@ function drawReward() {
     G.buttons.push({ x: cx - cw / 2, y: 282, w: cw, h: ch, label: cardName(inst), act: () => { addCardToDeck(inst); sfx('card'); afterReward(); } });
   });
   button(610, 548, 180, 50, 'Skip card  [S]', () => { logMsg('Skipped the card reward. Lean and mean.'); afterReward(); }, { size: 16 });
-  txt(`Deck of ${R.deck.length} · Relics ${R.relics.length} · Gold ${R.gold}`, 700, 632, 14, '#a9c2dc', 'center', 600);
+  panel(430, 612, 540, 56, 'rgba(10,26,50,0.92)', 'rgba(140,220,255,0.5)');
+  txt(`Deck of ${R.deck.length} · Relics ${R.relics.length} · Gold ${R.gold} · HP ${R.hp}/${R.maxHp}`, 700, 630, 14.5, '#ffe9b0', 'center', 800);
+  txt('Lean decks surge more often — skipping is a real choice.', 700, 652, 12.5, '#bfe9ff', 'center', 650);
 }
 function drawShop() {
   const R = G.R, sh = G.shop;
-  drawBackground(42, 'shop');
+  drawBackground(198, 'shop');
   drawTopBar(); drawRelicRow(16, 54);
   txt('The Gull Market', 640, 92, 36, '#ffe9b0', 'center', 900);
   txt(`"Everything must go. The tide is coming."   ·   You have ${R.gold} Gold`, 640, 126, 15.5, '#d7e6f7', 'center', 600);
+  const sale = hasRelic('merchantsseal');
+  panel(1036, 62, 228, 52, sale ? 'rgba(52,40,14,0.95)' : 'rgba(14,34,58,0.92)', sale ? '#ffd166' : 'rgba(140,220,255,0.55)');
+  txt(sale ? '✦ MERCHANT SEAL: -25%' : '✦ FRESH STOCK', 1150, 80, 13.5, sale ? '#ffe066' : '#bfe9ff', 'center', 900);
+  txt(`Deck ${R.deck.length} · Relics ${R.relics.length} · HP ${R.hp}/${R.maxHp}`, 1150, 100, 12, '#d7e6f7', 'center', 700);
   drawIcon('feather', 150, 220, 90, '#bfe9ff');
   txt('Cards', 150, 292, 16, '#ffe9b0', 'center', 800);
   sh.cards.forEach((item, i) => {
@@ -2183,46 +2508,72 @@ function drawShop() {
     });
   }, { disabled: !canRemove, size: 17 });
   button(896, 544, 330, 84, 'Leave the market  [Esc]', () => leaveRoom(), { primary: true, size: 18 });
-  drawLog(16, 620, 302);
+  const avgCost = R.deck.reduce((a, c) => a + cardCost(c), 0) / Math.max(1, R.deck.length);
+  const comp2 = { attack: 0, skill: 0, power: 0 };
+  for (const c of R.deck) if (comp2[CARDS[c.id].type] !== undefined) comp2[CARDS[c.id].type]++;
+  panel(16, 640, 864, 64, 'rgba(10,26,50,0.92)', 'rgba(255,209,102,0.5)');
+  txt(`Deck check: ${R.deck.length} cards · avg cost ${avgCost.toFixed(1)} · ${comp2.attack} attacks / ${comp2.skill} skills / ${comp2.power} powers · ${R.deck.filter(c => c.up).length} tempered`,
+    36, 662, 14.5, '#ffe9b0', 'left', 800);
+  txt(avgCost > 1.6 ? 'Heavy deck: cheap cards and Energy keep the Tide Combo surging.' :
+      comp2.attack > comp2.skill * 1.6 ? 'Attack-heavy: Block and Ward cards will keep you lit.' :
+      'Balanced deck: hunt relics, removal, and one big rare finisher.',
+    36, 686, 13, '#bfe9ff', 'left', 650);
 }
 function drawRest() {
   const R = G.R;
-  drawBackground(38, 'rest');
+  drawBackground(215, 'rest');
   drawTopBar(); drawRelicRow(16, 54); drawLog(16, 100, 302);
   drawKeeper(240, 400, 1.2, KEEPERS[R.keeper].hue);
   const fire = ctx.createRadialGradient(430, 520, 6, 430, 520, 150);
   fire.addColorStop(0, 'rgba(255,190,90,0.5)'); fire.addColorStop(1, 'rgba(255,150,60,0)');
   ctx.fillStyle = fire; ctx.beginPath(); ctx.arc(430, 520, 150, 0, TAU); ctx.fill();
   drawIcon('flame', 430, 512, 84, '#ffb35c');
-  txt('Rest Site', 760, 118, 40, '#ffe9b0', 'center', 900);
-  txt(`A dry landing, a kettle, a whetstone.  HP ${R.hp}/${R.maxHp} · Deck ${R.deck.length}`, 760, 158, 16, '#d7e6f7', 'center', 600);
+  txt('⚒ Rest Site Forge', 760, 104, 40, '#ffe9b0', 'center', 900);
+  txt(`A dry landing, a kettle, a forge.  HP ${R.hp}/${R.maxHp} · Deck ${R.deck.length} (${R.deck.filter(c => c.up).length} tempered) · Gold ${R.gold}`, 760, 140, 16, '#d7e6f7', 'center', 650);
   const noHeal = hasRelic('greatlens');
   const healAmt = Math.round(R.maxHp * 0.3 * (hasRelic('warmblanket') ? 1.5 : 1));
   const options = [
     { icon: 'heart', hue: 350, title: 'Rest & Mend', sub: noHeal ? 'The Great Lens forbids rest-healing.' : `Heal ${healAmt} HP (30% of max${hasRelic('warmblanket') ? ', Warm Blanket bonus' : ''}).`,
       disabled: noHeal || R.hp >= R.maxHp,
       act: () => { const h = healPlayer(healAmt); logMsg(`Rested. +${h} HP.`); sfx('heal'); burst(430, 480, '#7fe8a8', 30); leaveRoom(); } },
-    { icon: 'gear', hue: 45, title: 'Tinker & Upgrade', sub: 'Upgrade a card in your deck (+numbers, sometimes -cost).',
+    { icon: 'gear', hue: 45, title: 'Temper a Card', sub: 'Forge-upgrade a card (+numbers, sometimes -cost).',
       disabled: !R.deck.some(c => !c.up && CARDS[c.id].rarity !== 'curse'),
       act: () => openDeckView('Choose a card to upgrade', R.deck, (entry) => {
         const c = R.deck[entry.idx];
         if (c.up || CARDS[c.id].rarity === 'curse') { sfx('error'); return; }
-        c.up = 1; logMsg('Upgraded ' + cardName(c) + '.'); sfx('power'); leaveRoom();
+        c.up = 1; unlockAch('forge'); logMsg('Tempered ' + cardName(c) + ' at the forge.'); sfx('power'); leaveRoom();
       }) },
-    { icon: 'coin', hue: 48, title: 'Search the Landing', sub: 'Poke through a century of lost luggage. Gain 45 Gold.',
-      disabled: false,
-      act: () => { const g = gainGold(45); logMsg(`Found +${g} Gold in a drowned suitcase.`); sfx('coin'); leaveRoom(); } },
+    { icon: 'flame', hue: 18, title: 'Melt a Card', sub: 'Feed a card to the forge. Remove it forever, gain 40 Gold.',
+      disabled: R.deck.length <= 5,
+      act: () => openDeckView('Choose a card to melt (+40 Gold)', R.deck, (entry) => {
+        const c = R.deck[entry.idx];
+        R.deck.splice(entry.idx, 1); gainGold(40); unlockAch('forge');
+        logMsg('Melted ' + cardName(c) + ' in the forge. +40 Gold.'); sfx('coin'); leaveRoom();
+      }) },
+    { icon: 'storm', hue: 262, title: 'Reforge a Card', sub: 'Hammer a card into a random new card of the tide.',
+      disabled: R.deck.length <= 5,
+      act: () => openDeckView('Choose a card to reforge', R.deck, (entry) => {
+        const old = R.deck[entry.idx];
+        const fresh = rollCardRewards(1)[0];
+        R.deck[entry.idx] = fresh; unlockAch('forge');
+        logMsg(`Reforged ${cardName(old)} into ${cardName(fresh)}.`); sfx('power'); leaveRoom();
+      }) },
   ];
   options.forEach((o, i) => {
-    const x = 470, y = 208 + i * 138, w = 580, h = 116;
+    const x = 470 + (i % 2) * 392, y = 172 + Math.floor(i / 2) * 168, w = 376, h = 152;
     const hov = !o.disabled && G.mouse.x >= x && G.mouse.x <= x + w && G.mouse.y >= y && G.mouse.y <= y + h;
     panel(x, y, w, h, hov ? 'rgba(28,52,84,0.96)' : 'rgba(10,22,40,0.92)', o.disabled ? '#44536a' : '#ffd166');
-    drawIcon(o.icon, x + 62, y + h / 2, 62, `hsl(${o.hue} 88% 70%)`);
-    txt(o.title, x + 112, y + 38, 23, o.disabled ? '#7d8ca3' : '#fff4d6', 'left', 850);
-    wrapText(o.sub, x + 112, y + 72, w - 140, 14.5, '#cfe2f7', 'left', 19);
+    const glow2 = ctx.createRadialGradient(x + 56, y + 56, 4, x + 56, y + 56, 58);
+    glow2.addColorStop(0, `hsla(${o.hue} 92% 70% / 0.5)`); glow2.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = glow2; ctx.beginPath(); ctx.arc(x + 56, y + 56, 58, 0, TAU); ctx.fill();
+    drawIcon(o.icon, x + 56, y + 56, 62, `hsl(${o.hue} 92% 74%)`);
+    txt(o.title, x + 104, y + 40, 21, o.disabled ? '#7d8ca3' : '#fff4d6', 'left', 850);
+    wrapText(o.sub, x + 104, y + 72, w - 124, 13.5, '#cfe2f7', 'left', 18);
     txt(String(i + 1), x + w - 26, y + 26, 14, '#93a9c4', 'center', 800);
     if (!o.disabled) G.buttons.push({ x, y, w, h, label: o.title, act: o.act });
   });
+  txt('Your deck at the forge — tempered cards glow green:', 470, 526, 13.5, '#a9c2dc', 'left', 700);
+  R.deck.slice(0, 6).forEach((inst, i) => drawCard(inst, 470 + i * 130, 540, 118, 152, {}));
 }
 function drawEvent() {
   const R = G.R, ev = G.event;
@@ -2445,8 +2796,8 @@ addEventListener('keydown', (ev) => {
       if (key === 'escape') leaveRoom();
       break;
     case 'rest':
-      if (num >= 0 && num < 3) {
-        const btns = G.buttons.filter(b => ['Rest & Mend', 'Tinker & Upgrade', 'Search the Landing'].includes(b.label));
+      if (num >= 0 && num < 5) {
+        const btns = G.buttons.filter(b => ['Rest & Mend', 'Temper a Card', 'Melt a Card', 'Reforge a Card'].includes(b.label));
         if (btns[num]) btns[num].act();
       }
       break;
@@ -2474,6 +2825,9 @@ addEventListener('keydown', (ev) => {
       break;
     case 'help':
       if (key === 'escape' || key === 'enter') G.screen = G.prevScreen === 'help' ? 'menu' : G.prevScreen;
+      break;
+    case 'ledger':
+      if (key === 'escape' || key === 'enter') G.screen = 'menu';
       break;
     case 'win': case 'over':
       if (key === 'enter') { G.screen = 'menu'; G.R = null; }
@@ -2506,6 +2860,7 @@ function frame(ts) {
   switch (G.screen) {
     case 'menu': drawMenu(); break;
     case 'help': drawHelp(); break;
+    case 'ledger': drawLedger(); break;
     case 'map': drawMap(); break;
     case 'combat': drawCombat(); break;
     case 'reward': drawReward(); break;
@@ -2566,7 +2921,7 @@ function stageShot(scene) {
     R.floor = scene === 'boss' ? 39 : 21;
     R.gold = scene === 'boss' ? 286 : 174;
     R.maxHp += 20; R.hp = scene === 'boss' ? 61 : 58;
-    for (const id of ['oilskin', 'sirenpearl', 'emberheart', 'moonmirror', 'stormglass', 'barnaclecrown', 'greatlens']) {
+    for (const id of ['oilskin', 'sirenpearl', 'emberheart', 'moonmirror', 'stormglass', 'barnaclecrown', 'tidecompass', 'greatlens']) {
       if (!R.relics.includes(id)) R.relics.push(id);
     }
     R.potions = ['flash', 'heal', 'energy'];
@@ -2576,22 +2931,29 @@ function stageShot(scene) {
     startCombat({ type: scene === 'boss' ? 'boss' : 'elite', row: 11 });
     const C = G.C;
     if (scene === 'cover') {
-      C.enemies = [makeEnemy('tidehag', 0), makeEnemy('angler', 1)];
-      C.enemies[0].hp = 57; C.enemies[0].st.poison = 9; C.enemies[0].st.vuln = 2;
+      C.enemies = [makeEnemy('tidehag', 0), makeEnemy('angler', 1), makeEnemy('jelly', 2)];
+      const mod = ELITE_MODIFIERS.find(m => m.id === 'storm');
+      C.modifier = mod; C.enemies[0].modifier = mod;
+      C.enemies[0].hp = 57; C.enemies[0].maxHp = 102; C.enemies[0].st.poison = 9; C.enemies[0].st.vuln = 2; C.enemies[0].st.str = 2; C.enemies[0].st.ward = 1;
       C.enemies[0].intent = { k: 'atk', dmg: 11, hits: 1 };
       C.enemies[1].hp = 31; C.enemies[1].block = 8; C.enemies[1].st.weak = 1; C.enemies[1].st.poison = 4;
       C.enemies[1].intent = { k: 'atk', dmg: 6, hits: 2 };
+      C.enemies[2].hp = 22; C.enemies[2].st.vuln = 1;
+      C.enemies[2].intent = { k: 'debuff', weak: 1, frail: 1 };
     } else {
       C.enemies.push(makeEnemy('widowspawn', 1));
-      C.enemies[0].hp = 168; C.enemies[0].st.poison = 12; C.enemies[0].st.vuln = 1;
+      C.enemies[0].hp = 168; C.enemies[0].maxHp = 333; C.enemies[0].phase = 2;
+      C.enemies[0].st.poison = 12; C.enemies[0].st.vuln = 1; C.enemies[0].st.str = 2; C.enemies[0].block = 12;
       C.enemies[0].intent = { k: 'atk', dmg: 10, hits: 3 };
       C.enemies[1].hp = 24; C.enemies[1].intent = { k: 'debuff', weak: 2 };
     }
     layoutEnemies();
     C.hand = [
-      { id: 'shellbreak', up: 1 }, { id: 'stormlamp', up: 0 }, { id: 'saltward', up: 1 },
-      { id: 'brineflask', up: 0 }, { id: 'trimwick', up: 0 }, { id: 'anchor', up: 0 },
+      { id: 'shellbreak', up: 1 }, { id: 'glassstorm', up: 0 }, { id: 'saltward', up: 1 },
+      { id: 'prism', up: 0 }, { id: 'trimwick', up: 0 }, { id: 'undertow', up: 1 }, { id: 'anchor', up: 0 },
     ];
+    C.combo = 2; C.cardsThisTurn = 2; C.surges = 1;
+    G.selected = 0;
     C.drawPile = R.deck.slice(0, 9).map(c => ({ ...c }));
     C.discard = R.deck.slice(9, 15).map(c => ({ ...c }));
     C.exhaust = [{ id: 'glass', up: 0 }, { id: 'lampoil', up: 0 }];
@@ -2600,16 +2962,16 @@ function stageShot(scene) {
     C.powers.energy = 1; C.powers.draw = 1;
     G.log = scene === 'boss' ? [
       'BOSS — The Long Dark Itself!',
-      'Played Shellbreaker+ on the Long Dark.',
+      'Phase 2: it enrages (+2 Flare).',
       'Brine-rot ticks for 12. It recoils.',
-      'The Widow Spawn skitters in from the veil.',
+      'Tide Combo 2/3 — next card surges!',
       'Ever-Burning Wick: +1 Energy every turn.',
     ] : [
-      'ELITE — The Tide Hag + Stair Angler!',
-      'Played Shellbreaker+ on The Tide Hag.',
+      'ELITE — Storm-touched Tide Hag!',
+      'Modifier: +2 Flare and 1 Ward.',
       'Brine-rot ticks for 9. The hag reels.',
-      'Moon Mirror: 3 Brine-rot to ALL enemies.',
-      'Keeper\'s Flame: +2 Flare this combat.',
+      'Tide Combo 2/3 — next card surges!',
+      'Moon Mirror: 3 Brine-rot to ALL.',
     ];
     floater(C.enemies[0].x - 90, Math.max(150, C.enemies[0].y - 120), '-18', '#ffd166', 30);
     floater(348, 300, '⛨ +14', '#9fd8ff', 20);
@@ -2649,9 +3011,47 @@ function stageShot(scene) {
     G.log = ['ELITE — Glass Leviathan!', 'Victory! +74 Gold, relic: Moon Mirror.', 'Brine-rot ticks for 12. It shatters.'];
     G.screen = 'reward';
   } else if (scene === 'shop') {
-    newRun(0, 0, seed);
-    G.R.gold = 312; G.R.act = 1; G.R.floor = 17;
+    newRun(0, 1, seed);
+    const R = G.R;
+    R.gold = 386; R.act = 1; R.floor = 17; R.hp = 54; R.maxHp = 90;
+    for (const id of ['merchantsseal', 'moonmirror', 'tidecompass', 'embercrown', 'saltheart']) if (!R.relics.includes(id)) R.relics.push(id);
+    R.potions = ['wardtonic', 'surge', 'heal'];
+    for (const id of ['shellbreak', 'stormlamp', 'keeperflame', 'saltward', 'whirl', 'prism']) R.deck.push({ id, up: id === 'shellbreak' ? 1 : 0 });
     openShop();
+    G.shop.cards = [
+      { inst: { id: 'finallight', up: 0 }, price: 142, sold: false },
+      { inst: { id: 'glassstorm', up: 0 }, price: 128, sold: false },
+      { inst: { id: 'stormchoir', up: 0 }, price: 118, sold: false },
+      { inst: { id: 'undertow', up: 1 }, price: 84, sold: false },
+      { inst: { id: 'riptidequeen', up: 0 }, price: 136, sold: false },
+    ];
+    G.shop.relics = [
+      { id: 'stormkey', price: 126, sold: false },
+      { id: 'secondlens', price: 112, sold: false },
+    ];
+    G.shop.potions = [
+      { id: 'wardtonic', price: 42, sold: false },
+      { id: 'surge', price: 48, sold: false },
+    ];
+    G.shop.removePrice = 56;
+    G.log = ['The Gull Market, indoors.', 'Merchant Seal: prices cut 25%.'];
+  } else if (scene === 'rest') {
+    newRun(1, 1, seed);
+    const R = G.R;
+    R.act = 1; R.floor = 20; R.gold = 214; R.hp = 41; R.maxHp = 82;
+    for (const id of ['warmblanket', 'tidecompass', 'embercrown']) if (!R.relics.includes(id)) R.relics.push(id);
+    for (const id of ['shellbreak', 'stormlamp', 'prism', 'undertow', 'galehook', 'stormchoir']) R.deck.push({ id, up: id === 'prism' ? 1 : 0 });
+    G.log = ['A rest site forge: temper, melt, reforge.'];
+    G.screen = 'rest';
+  } else if (scene === 'ledger') {
+    meta.runs = Math.max(meta.runs, 7); meta.wins = Math.max(meta.wins, 2); meta.bestScore = Math.max(meta.bestScore, 4312);
+    for (const id of ['first-light', 'elite', 'act1', 'surge', 'forge', 'daily', 'modifier', 'relics', 'rich']) meta.ach[id] = 1;
+    if (!meta.history.length) meta.history = [
+      { win: true, score: 4312, rating: 'S', keeper: 'Mara Vane', act: 3, floor: 39, seed: 20261213, asc: 1, daily: true, kills: 61, deck: 18, relics: 9 },
+      { win: false, score: 2180, rating: 'B', keeper: 'Finn Okafor', act: 2, floor: 24, seed: 777, asc: 0, daily: false, kills: 34, deck: 16, relics: 6 },
+      { win: true, score: 3650, rating: 'A', keeper: 'Wren Halloway', act: 3, floor: 39, seed: 424242, asc: 0, daily: false, kills: 58, deck: 21, relics: 8 },
+    ];
+    G.screen = 'ledger';
   } else if (scene === 'menu') {
     G.screen = 'menu';
   }
@@ -2663,5 +3063,6 @@ window.__tidebound = {
   newRun, enterNode, playCard, endTurn, reachableKeys, startCombat,
   clickHandCard, usePotion, leaveRoom, afterReward, chooseBossRelic,
   openDeckView, aliveEnemies, incomingDamage, rollCardRewards,
+  routeForecast, dailySeed, ELITE_MODIFIERS, ACHIEVEMENTS, meta,
 };
 requestAnimationFrame(frame);
