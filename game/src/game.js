@@ -55,6 +55,18 @@
 // synergy bonuses that actually fire in combat; and a fourth keeper,
 // Sable Quinn the storm-diver, plus a content pack: 67 cards, 33 relics,
 // 12 potions, 20 enemy kinds, 11 events, 22 achievements.
+//
+// v4 systems: the Lantern Constellation — a meta-progression star map of
+// 12 unlockable stars in four branches (Flame / Tide / Gull / Bond),
+// bought with Starlight earned at the end of every run and bending every
+// future climb (+Max HP, starting Block/Flare/Bond, shop discounts…);
+// Storm Markets — wandering-merchant rooms on every act map with six
+// priced offers (rare card, relic, fusion & temper services, tonic
+// bundle, a blood bargain, a mystery crate), a rotating -40% storm sale
+// and a once-per-visit haggle that can backfire; and an animated
+// run-summary ledger — damage-by-combat graph, most-played cards, final
+// deck and relic roll-call, Starlight earned. 25 achievements. The whole
+// coast is re-lit brighter: dawn-teal skies, saturated cards and foes.
 'use strict';
 
 // ---------------------------------------------------------------- utils
@@ -277,6 +289,45 @@ const TIDE_PHASES = [
   { id: 'storm', label: 'STORM', icon: 'storm', color: '#ffb3d9', desc: 'ALL attacks +2/+3 · Surges strike ALL' },
 ];
 
+// ---------------------------------------------------------------- constellation
+// v4 meta-progression: 12 stars in four branches. Runs earn Starlight at
+// the end (endRun); stars are lit forever and bend every future climb.
+const CONSTELLATION = [
+  { id: 'wick', branch: 'Flame', name: 'Kindled Wick', icon: 'flame', hue: 36, cost: 2, req: null, x: 548, y: 318, desc: '+8 Max HP every run', fx: { maxHp: 8 } },
+  { id: 'flareheart', branch: 'Flame', name: 'Flareheart', icon: 'sun', hue: 28, cost: 4, req: 'wick', x: 645, y: 242, desc: 'Start every combat with +1 Flare', fx: { startStr: 1 } },
+  { id: 'dawncrown', branch: 'Flame', name: 'Dawn Crown', icon: 'crown', hue: 44, cost: 7, req: 'flareheart', x: 732, y: 168, desc: '+14 Max HP · start combat with 6 Block', fx: { maxHp: 14, startBlock: 6 } },
+  { id: 'firsttide', branch: 'Tide', name: 'First Tide', icon: 'wave', hue: 195, cost: 2, req: null, x: 332, y: 318, desc: 'Start every combat with 8 Block', fx: { startBlock: 8 } },
+  { id: 'ebbdraw', branch: 'Tide', name: 'Ebb-Drawn Chart', icon: 'map', hue: 185, cost: 4, req: 'firsttide', x: 238, y: 242, desc: 'Draw +1 card on turn 1 of every combat', fx: { drawFirst: 1 } },
+  { id: 'surgeheart', branch: 'Tide', name: 'Surgeheart', icon: 'storm', hue: 210, cost: 7, req: 'ebbdraw', x: 150, y: 168, desc: 'Lantern Surges grant +4 extra Block', fx: { surgeBlock: 4 } },
+  { id: 'purse', branch: 'Gull', name: "Gull's Purse", icon: 'coin', hue: 48, cost: 2, req: null, x: 548, y: 492, desc: 'Start every run with +70 Gold', fx: { startGold: 70 } },
+  { id: 'merchantstar', branch: 'Gull', name: 'Merchant Star', icon: 'seal', hue: 42, cost: 4, req: 'purse', x: 645, y: 560, desc: 'Shops & Storm Markets cost 15% less', fx: { shopDiscount: 0.15 } },
+  { id: 'gulltithe', branch: 'Gull', name: "Gull's Tithe", icon: 'feather', hue: 55, cost: 6, req: 'merchantstar', x: 732, y: 618, desc: '+8 Gold after every combat victory', fx: { goldBonus: 8 } },
+  { id: 'bondstar', branch: 'Bond', name: 'Bondstar', icon: 'heart', hue: 330, cost: 2, req: null, x: 332, y: 492, desc: 'Companion Bond starts at +2 in combat', fx: { bondStart: 2 } },
+  { id: 'oldfriend', branch: 'Bond', name: 'Old Friend', icon: 'moth', hue: 315, cost: 4, req: 'bondstar', x: 238, y: 560, desc: 'Your companion starts every run at level 2', fx: { companionLevel: 1 } },
+  { id: 'tonicstar', branch: 'Bond', name: 'Tonic Star', icon: 'flask', hue: 300, cost: 6, req: 'oldfriend', x: 150, y: 618, desc: '+1 potion slot, start with a random potion', fx: { potionSlot: 1 } },
+];
+function constFx(key) {
+  let v = 0;
+  for (const n of CONSTELLATION) if (meta.constellation && meta.constellation[n.id]) v += n.fx[key] || 0;
+  return v;
+}
+function constellationLit() { return CONSTELLATION.filter(n => meta.constellation && meta.constellation[n.id]).length; }
+function unlockConstellation(id) {
+  const n = CONSTELLATION.find(x => x.id === id);
+  if (!n || (meta.constellation && meta.constellation[id])) return false;
+  if (n.req && !(meta.constellation && meta.constellation[n.req])) { sfx('error'); return false; }
+  if ((meta.stars || 0) < n.cost) { sfx('error'); toast('Not enough Starlight', `${n.name} needs ${n.cost} ★ — finish runs to earn more.`); return false; }
+  meta.stars -= n.cost;
+  meta.constellation = meta.constellation || {};
+  meta.constellation[id] = 1;
+  persistMeta();
+  unlockAch('constellation');
+  toast('✦ Star lit: ' + n.name, n.desc);
+  logMsg(`Constellation: lit ${n.name} (${n.desc}).`);
+  sfx('relic');
+  return true;
+}
+
 // ---------------------------------------------------------------- relics
 const RELICS = {};
 function defRelic(id, name, icon, hue, desc, fx) { RELICS[id] = { id, name, icon, hue, desc, fx: fx || {} }; }
@@ -488,6 +539,9 @@ const ACHIEVEMENTS = [
   ['companion', 'Best Friends', 'Unleash your companion at full Bond'],
   ['tidephase', 'Storm Rider', 'Trigger a Lantern Surge during STORM'],
   ['archetype', 'True Archetype', 'Reach Archetype tier III'],
+  ['constellation', 'Star Keeper', 'Light your first Constellation star'],
+  ['stormmarket', 'Storm Trader', 'Buy from a Storm Market merchant'],
+  ['starlight', 'Gatherer of Starlight', 'Earn 12 Starlight across your runs'],
 ];
 // Elite modifiers: rolled per elite fight, shown on the name plate, real effects.
 const ELITE_MODIFIERS = [
@@ -506,6 +560,7 @@ const KEYWORDS = [
   ['Block', 'absorbs damage, melts next turn'], ['Energy', 'lamp oil: refills each turn'],
   ['Bond', 'companion charge: 6 unleashes their ability'], ['Tide', 'phase cycles Flood/Slack/Ebb/Storm'],
   ['Fused', 'two cards welded: both effects, -1 cost'], ['Archetype', 'deck synergy tiers I-III'],
+  ['Starlight', 'meta currency: light Constellation stars'], ['Storm Market', 'wandering merchant: haggle once'],
 ];
 function dailySeed() { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
 const NODE_TYPES = {
@@ -515,6 +570,7 @@ const NODE_TYPES = {
   shop: { icon: 'coin', label: 'Shop', hue: 48 },
   event: { icon: 'eye', label: 'Strange Event', hue: 275 },
   treasure: { icon: 'chest', label: 'Treasure', hue: 45 },
+  market: { icon: 'coin', label: 'Storm Market', hue: 32 },
   boss: { icon: 'crown', label: 'Boss', hue: 300 },
 };
 
@@ -526,6 +582,8 @@ const meta = (() => { try { return JSON.parse(localStorage.getItem('tidebound-me
 meta.ach = meta.ach || {}; meta.runs = meta.runs || 0; meta.wins = meta.wins || 0;
 meta.bestScore = meta.bestScore || 0; meta.ascUnlocked = meta.ascUnlocked || 0; meta.muted = !!meta.muted;
 meta.history = Array.isArray(meta.history) ? meta.history : [];
+meta.stars = meta.stars || 0; meta.starsEarned = meta.starsEarned || 0;
+meta.constellation = (meta.constellation && typeof meta.constellation === 'object') ? meta.constellation : {};
 function persistMeta() { try { localStorage.setItem('tidebound-meta', JSON.stringify(meta)); } catch { /* file play */ } }
 
 const G = {
@@ -535,6 +593,7 @@ const G = {
   R: null,                  // run state
   C: null,                  // combat state
   reward: null, shop: null, event: null, eventResult: null, bossRelics: null, treasure: null,
+  market: null, constSel: null,
   deckView: null,           // {title, cards, pick:fn|null, back}
   selected: -1,             // selected hand index awaiting target
   hover: null, mouse: { x: 0, y: 0 },
@@ -618,16 +677,26 @@ function newRun(keeperIdx, asc, seed, daily) {
     act: 0, floor: 0, map: null, current: null, visited: [],
     daily: !!daily,
     companion: { level: 1, xp: 0, uses: 0 },
-    stats: { kills: 0, elites: 0, bosses: 0, combats: 0, cardsPlayed: 0, goldEarned: 0, dmgDealt: 0, dmgTaken: 0, rooms: 0, time: 0, surges: 0, fusions: 0, companionUses: 0 },
+    stats: { kills: 0, elites: 0, bosses: 0, combats: 0, cardsPlayed: 0, goldEarned: 0, dmgDealt: 0, dmgTaken: 0, rooms: 0, time: 0, surges: 0, fusions: 0, companionUses: 0, cardPlays: {}, combatLog: [], marketBuys: 0 },
     startedAt: Date.now(),
   };
   if (asc >= 2) { R.hp -= 8; }
   if (asc >= 4) R.deck.push({ id: 'waterlogged', up: 0 });
+  // Lantern Constellation stars bend every climb
+  const cMaxHp = constFx('maxHp');
+  if (cMaxHp) { R.maxHp += cMaxHp; R.hp += cMaxHp; }
+  R.gold += constFx('startGold');
+  if (constFx('companionLevel')) R.companion.level += constFx('companionLevel');
   G.R = R; G.C = null; G.log = [];
   gainRelic(k.relic, true);
+  if (constFx('potionSlot')) {
+    while (R.potions.length < 3 + constFx('potionSlot')) R.potions.push(null);
+    gainPotion(randomPotionId());
+  }
   R.map = genMap(R, 0);
   meta.runs++; persistMeta();
   logMsg(`${k.name} begins the climb. Seed ${seed}${daily ? ' · DAILY CLIMB' : ''}.`);
+  if (constellationLit()) logMsg(`✦ Constellation: ${constellationLit()}/12 stars lit over this climb.`);
   if (daily) unlockAch('daily');
   if (asc > 0) logMsg(`Ascension ${asc}: the storm leans closer.`);
   G.screen = 'map';
@@ -650,7 +719,7 @@ function rng() { // run rng, state stored in R for save/resume
 }
 function hasRelic(id) { return G.R && G.R.relics.includes(id); }
 function relicFxSum(key) { let s = 0; for (const id of G.R.relics) s += RELICS[id].fx[key] || 0; return s; }
-function potionSlots() { return clamp(3 + relicFxSum('potionSlot'), 1, 5); }
+function potionSlots() { return clamp(3 + relicFxSum('potionSlot') + constFx('potionSlot'), 1, 5); }
 function gainRelic(id, silent) {
   const R = G.R, rel = RELICS[id];
   if (!rel || R.relics.includes(id)) return false;
@@ -830,7 +899,7 @@ function genMap(R, act) {
   for (const n of Object.values(nodes)) if (n.row === MAP_ROWS - 1) n.next = ['boss'];
   // assign types
   const list = Object.values(nodes).filter(n => n.type !== 'boss');
-  let elites = 0, shops = 0, rests = 0, treasures = 0;
+  let elites = 0, shops = 0, rests = 0, treasures = 0, markets = 0;
   for (const n of list) {
     if (n.row === 0) { n.type = 'combat'; continue; }
     if (n.row === MAP_ROWS - 1) { n.type = 'rest'; rests++; continue; }
@@ -840,18 +909,21 @@ function genMap(R, act) {
       ['elite', n.row >= 3 ? 13 : 0],
       ['rest', n.row >= 2 ? 11 : 0],
       ['shop', n.row >= 2 ? 9 : 0],
+      ['market', n.row >= 2 ? 7 : 0],
       ['treasure', 4],
     ]);
     if (n.type === 'elite') elites++;
     if (n.type === 'shop') shops++;
     if (n.type === 'rest') rests++;
     if (n.type === 'treasure') treasures++;
+    if (n.type === 'market') markets++;
   }
   // guarantees: at least 2 elites, 1 shop, 1 treasure reachable somewhere
   const mid = list.filter(n => n.row >= 3 && n.row <= 9 && n.type === 'combat');
   r.shuffle(mid);
   const force = (type, count, cur) => { while (cur < count && mid.length) { mid.pop().type = type; cur++; } return cur; };
   elites = force('elite', 2, elites); shops = force('shop', 1, shops); treasures = force('treasure', 1, treasures);
+  markets = force('market', 1, markets); // a wandering merchant anchors in every act
   return { act, nodes };
 }
 function reachableKeys() {
@@ -932,7 +1004,8 @@ function startCombat(node) {
     energy: 3, maxEnergy: 3 + relicFxSum('energyTurn'),
     turn: 0, block: 0, cardsThisTurn: 0, hpAtStart: R.hp, combo: 0, surges: 0, modifier: null,
     tideBase: ((R.act + (node.row || 0)) % 4 + 4) % 4, tideShift: 0, tide: 0,
-    bond: clamp(relicFxSum('bondStart'), 0, BOND_MAX), arch: archetypeInfo(R.deck), archBlock: 0, surgeBlock: 0,
+    bond: clamp(relicFxSum('bondStart') + constFx('bondStart'), 0, BOND_MAX), arch: archetypeInfo(R.deck), archBlock: 0, surgeBlock: 0,
+    dmgStart: { dealt: R.stats.dmgDealt, taken: R.stats.dmgTaken },
     st: { poison: 0, weak: 0, vuln: 0, str: 0, dex: 0, frail: 0, thorns: 0, regen: 0, ward: 0 },
     powers: { energy: 0, draw: 0, block: 0, poisonAll: 0, bond: 0 },
     over: false,
@@ -948,6 +1021,9 @@ function startCombat(node) {
     if (a.id === 'ember') C.st.str += a.tier;
     if (a.id === 'storm') { C.bond = clamp(C.bond + a.tier, 0, BOND_MAX); C.surgeBlock += 2 * a.tier; }
   }
+  C.archBlock += constFx('startBlock');
+  C.surgeBlock += constFx('surgeBlock');
+  C.st.str += constFx('startStr');
   const dom = C.arch[0];
   if (dom && dom.tier) logMsg(`Archetype: ${dom.label} ${'I'.repeat(dom.tier)} — ${dom.bonus}.`);
   logMsg(`${companionDef().name} the ${companionDef().species} (Lv ${companionState().level}) rides along. Bond ${C.bond}/${BOND_MAX}.`);
@@ -1019,7 +1095,7 @@ function startPlayerTurn(first) {
   if (C.powers.bond) chargeBond(C.powers.bond * Math.max(1, archTierTotal(R.deck)));
   if (C.powers.poisonAll) for (const e of C.enemies) if (!e.dead) applyStatus(e, 'poison', C.powers.poisonAll);
   if (C.st.poison > 0) { damagePlayer(C.st.poison, null, true); C.st.poison--; if (checkPlayerDeath()) return; }
-  drawCards(5 + C.powers.draw + relicFxSum('drawTurn') + (first ? relicFxSum('drawFirst') : 0) + (ph.id === 'ebb' ? 1 : 0));
+  drawCards(5 + C.powers.draw + relicFxSum('drawTurn') + (first ? relicFxSum('drawFirst') + constFx('drawFirst') : 0) + (ph.id === 'ebb' ? 1 : 0));
   logMsg(`— Turn ${C.turn} · TIDE ${ph.label} (${ph.desc}): ${C.energy} Energy, hand of ${C.hand.length}.`);
 }
 function gainBlock(n, silent) {
@@ -1133,6 +1209,8 @@ function playCard(handIdx, targetEnemy) {
   C.hand.splice(handIdx, 1);
   C.cardsThisTurn++;
   R.stats.cardsPlayed++;
+  R.stats.cardPlays = R.stats.cardPlays || {};
+  R.stats.cardPlays[inst.id] = (R.stats.cardPlays[inst.id] || 0) + 1;
   G.selected = -1;
   sfx('card');
   logMsg(`Played ${cardName(inst)}${target && needsTarget ? ' on ' + target.name : ''}.`);
@@ -1340,7 +1418,10 @@ function winCombat() {
   gainCompanionXp(isElite || isBoss ? 2 : 1);
   const healAfter = relicFxSum('healAfter');
   if (healAfter) healPlayer(healAfter);
-  let gold = isBoss ? r.range(90, 120) : isElite ? r.range(55, 80) : r.range(14, 28) + R.act * 6;
+  R.stats.combatLog = R.stats.combatLog || [];
+  R.stats.combatLog.push({ floor: R.floor, dealt: R.stats.dmgDealt - (C.dmgStart ? C.dmgStart.dealt : 0),
+    taken: R.stats.dmgTaken - (C.dmgStart ? C.dmgStart.taken : 0), kind: C.nodeType });
+  let gold = (isBoss ? r.range(90, 120) : isElite ? r.range(55, 80) : r.range(14, 28) + R.act * 6) + constFx('goldBonus');
   if (isElite && hasRelic('sailorsluck')) gold += 40;
   if (isElite && C.modifier) { unlockAch('modifier'); if (C.modifier.id === 'gilded') gold += 70; }
   if (R.asc >= 3) gold = Math.round(gold * 0.85);
@@ -1401,7 +1482,17 @@ function runScore(win) {
 function endRun(win) {
   const R = G.R;
   const { score, rating, timeSec } = runScore(win);
-  G.overInfo = { win, score, rating, timeSec, act: R.act, floor: R.floor };
+  // the fatal combat still belongs in the summary graph
+  if (!win && G.C && !G.C.over && G.C.dmgStart) {
+    R.stats.combatLog = R.stats.combatLog || [];
+    R.stats.combatLog.push({ floor: R.floor, dealt: R.stats.dmgDealt - G.C.dmgStart.dealt,
+      taken: R.stats.dmgTaken - G.C.dmgStart.taken, kind: G.C.nodeType });
+  }
+  const stars = Math.min(9, 1 + R.stats.bosses + (win ? 3 : 0) + Math.floor(score / 1600));
+  meta.stars = (meta.stars || 0) + stars;
+  meta.starsEarned = (meta.starsEarned || 0) + stars;
+  if (meta.starsEarned >= 12) unlockAch('starlight');
+  G.overInfo = { win, score, rating, timeSec, act: R.act, floor: R.floor, stars, t0: G.t };
   if (win) {
     meta.wins++; unlockAch('dawn');
     if (R.asc >= 1) unlockAch('ascension');
@@ -1432,13 +1523,14 @@ function enterNode(key) {
   switch (node.type) {
     case 'combat': case 'elite': case 'boss': startCombat(node); break;
     case 'shop': openShop(); break;
+    case 'market': openMarket(); break;
     case 'rest': G.screen = 'rest'; logMsg('A rest site: a dry landing, a kettle, a whetstone.'); saveRun(); break;
     case 'event': openEvent(); break;
     case 'treasure': openTreasure(); break;
   }
 }
-function leaveRoom() { G.screen = 'map'; G.shop = null; G.event = null; G.treasure = null; saveRun(); }
-function shopPrice(base) { return Math.round(base * (hasRelic('merchantsseal') ? 0.75 : 1) * (1 + G.R.act * 0.08)); }
+function leaveRoom() { G.screen = 'map'; G.shop = null; G.event = null; G.treasure = null; G.market = null; saveRun(); }
+function shopPrice(base) { return Math.round(base * (hasRelic('merchantsseal') ? 0.75 : 1) * (1 - constFx('shopDiscount')) * (1 + G.R.act * 0.08)); }
 function openShop() {
   const r = rng();
   const cards = rollCardRewards(5).map(inst => ({
@@ -1454,6 +1546,108 @@ function openShop() {
   G.screen = 'shop';
   logMsg('The Gull Market, indoors. Everything must go; the tide is coming.');
   saveRun();
+}
+// ---- v4: Storm Market, the wandering merchant ----
+// One anchors in every act. Six priced offers, one rotating storm sale,
+// one haggle per visit that can backfire. Services (fusion/temper) reuse
+// the deck picker and return here afterwards.
+function openMarket() {
+  const r = rng(), R = G.R;
+  const rarePool = REWARD_POOL.filter(c => c.rarity === 'rare');
+  const rare = r.pick(rarePool);
+  const relicId = randomRelicId();
+  const offers = [
+    { kind: 'card', icon: rare.icon, hue: rare.hue, title: 'Storm-Caught Rare', name: rare.name + '+',
+      desc: rare.text + ' Already tempered by the gale.', inst: { id: rare.id, up: 1 }, price: shopPrice(r.range(125, 155)) },
+    { kind: 'relic', icon: relicId ? RELICS[relicId].icon : 'chest', hue: relicId ? RELICS[relicId].hue : 45,
+      title: 'Salvaged Relic', name: relicId ? RELICS[relicId].name : 'Empty Crate',
+      desc: relicId ? RELICS[relicId].desc : 'Nothing left but straw.', relicId, price: shopPrice(r.range(145, 185)) },
+    { kind: 'fusion', icon: 'flame', hue: 18, title: 'Weld Two Cards', name: 'Fusion Service',
+      desc: 'The merchant\'s smith welds 2 of your cards into ONE fused card, both effects, cost -1.', price: shopPrice(50) },
+    { kind: 'temper', icon: 'gear', hue: 45, title: 'Temper a Card', name: 'Forge Service',
+      desc: 'Upgrade any card in your deck, here and now, no rest site needed.', price: shopPrice(60) },
+    { kind: 'tonics', icon: 'flask', hue: 150, title: 'Tonic Bundle', name: '2 Potions + Companion XP',
+      desc: `Two random potions, and ${companionDef().name} gains 2 XP from the merchant\'s stories.`, price: shopPrice(70) },
+    { kind: 'blood', icon: 'heart', hue: 350, title: 'The Blood Bargain', name: '+10 Max HP, heal 15',
+      desc: 'No gold. The merchant takes a vial of keeper\'s blood instead. Fair is fair.', price: 0, hpCost: 10 },
+  ];
+  const saleIdx = r.int(offers.length - 1); // never the blood bargain
+  offers[saleIdx].was = offers[saleIdx].price;
+  offers[saleIdx].price = Math.round(offers[saleIdx].price * 0.6);
+  offers[saleIdx].sale = true;
+  G.market = { offers, haggled: false, haggleMsg: '“Storm prices, keeper. One haggle — make it count.”' };
+  G.screen = 'market';
+  logMsg('The Storm Market: a wandering merchant, anchored against the gale.');
+  saveRun();
+}
+function haggleMarket() {
+  const M = G.market;
+  if (!M || M.haggled) return false;
+  M.haggled = true;
+  const ok = rng().chance(0.55);
+  for (const o of M.offers) if (!o.sold && o.price > 0) o.price = Math.max(1, Math.round(o.price * (ok ? 0.8 : 1.1)));
+  M.haggleMsg = ok ? '“Hah! A keeper after my own heart. 20% off, everything.”'
+    : '“Insulting. Prices just went UP 10%.”';
+  logMsg('Haggle ' + (ok ? 'succeeded: -20% at the Storm Market.' : 'backfired: +10% at the Storm Market.'));
+  sfx(ok ? 'coin' : 'error');
+  saveRun();
+  return ok;
+}
+function buyMarketOffer(i) {
+  const M = G.market, R = G.R, o = M && M.offers[i];
+  if (!o || o.sold) return false;
+  if (o.hpCost && R.hp <= o.hpCost) { sfx('error'); logMsg('Too little blood to spare.'); return false; }
+  if (R.gold < o.price) { sfx('error'); logMsg('Not enough Gold for ' + o.name + '.'); return false; }
+  const pay = () => {
+    R.gold -= o.price;
+    if (o.hpCost) R.hp -= o.hpCost;
+    o.sold = true;
+    R.stats.marketBuys = (R.stats.marketBuys || 0) + 1;
+    unlockAch('stormmarket');
+    sfx('coin'); saveRun();
+  };
+  if (o.kind === 'fusion') {
+    const weldable = (c) => c && !c.fused && !['curse', 'status'].includes(CARDS[c.id].rarity);
+    if (R.deck.filter(weldable).length < 2) { sfx('error'); return false; }
+    openDeckView('Storm Market fusion: choose the FIRST card', R.deck, (first) => {
+      if (!weldable(R.deck[first.idx])) { sfx('error'); return; }
+      openDeckView(`Weld ${cardName(R.deck[first.idx])} with…`, R.deck, (second) => {
+        if (second.idx === first.idx || !weldable(R.deck[second.idx])) { sfx('error'); return; }
+        pay();
+        const fused = fuseDeckCards(first.idx, second.idx);
+        logMsg(`Storm Market weld: ${cardName(fused)} (cost ${cardCost(fused)}).`);
+        burst(760, 360, '#ffe066', 44); sfx('power');
+        G.screen = 'market'; saveRun();
+      });
+      G.deckView.back = 'market';
+    });
+    return true;
+  }
+  if (o.kind === 'temper') {
+    if (!R.deck.some(c => !c.up && CARDS[c.id].rarity !== 'curse')) { sfx('error'); return false; }
+    openDeckView('Storm Market: choose a card to temper', R.deck, (entry) => {
+      const c = R.deck[entry.idx];
+      if (c.up || CARDS[c.id].rarity === 'curse') { sfx('error'); return; }
+      pay();
+      c.up = 1; unlockAch('forge');
+      logMsg('Tempered ' + cardName(c) + ' at the Storm Market.');
+      sfx('power'); G.screen = 'market'; saveRun();
+    });
+    return true;
+  }
+  pay();
+  if (o.kind === 'card') { addCardToDeck(o.inst); logMsg(`Bought ${o.name} at the Storm Market.`); }
+  else if (o.kind === 'relic' && o.relicId) { gainRelic(o.relicId); logMsg(`Bought relic ${o.name}.`); }
+  else if (o.kind === 'tonics') {
+    const got = [randomPotionId(), randomPotionId()].filter(id => gainPotion(id)).map(id => POTIONS[id].name);
+    gainCompanionXp(2);
+    logMsg(`Tonic bundle: ${got.join(', ') || 'potion slots full'} · ${companionDef().name} +2 XP.`);
+  } else if (o.kind === 'blood') {
+    R.maxHp += 10; const h = healPlayer(15);
+    logMsg(`Blood bargain sealed: +10 Max HP, healed ${h}. The vial glows faintly.`);
+    burst(640, 340, '#ff8fa3', 36);
+  }
+  return true;
 }
 function openEvent() {
   const r = rng();
@@ -1606,7 +1800,7 @@ function wrapText(s, x, y, maxW, size, color, align, lineH, weight) {
 }
 function panel(x, y, w, h, fill, stroke) {
   rr(x, y, w, h, 12);
-  ctx.fillStyle = fill || 'rgba(13,30,54,0.9)'; ctx.fill();
+  ctx.fillStyle = fill || 'rgba(18,42,74,0.92)'; ctx.fill();
   ctx.strokeStyle = stroke || 'rgba(170,210,250,0.5)'; ctx.lineWidth = 1.6; ctx.stroke();
 }
 function button(x, y, w, h, label, act, opts) {
@@ -1684,8 +1878,12 @@ function drawIcon(name, x, y, s, color) {
 }
 function drawBackground(hue, scene) {
   const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, `hsl(${hue} 62% 17%)`); g.addColorStop(0.5, `hsl(${hue} 56% 27%)`); g.addColorStop(1, `hsl(${hue + 18} 64% 16%)`);
+  g.addColorStop(0, `hsl(${hue} 68% 30%)`); g.addColorStop(0.45, `hsl(${hue} 62% 42%)`); g.addColorStop(0.78, `hsl(${hue + 24} 70% 34%)`); g.addColorStop(1, `hsl(${hue + 18} 66% 24%)`);
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // dawn glow on the horizon — the coast is lit, not murked
+  const dawn = ctx.createRadialGradient(900, 470, 20, 900, 470, 620);
+  dawn.addColorStop(0, 'rgba(255,214,140,0.42)'); dawn.addColorStop(0.5, 'rgba(255,180,110,0.16)'); dawn.addColorStop(1, 'rgba(255,180,110,0)');
+  ctx.fillStyle = dawn; ctx.fillRect(0, 0, W, H);
   // stars + moon
   for (let i = 0; i < 130; i++) {
     const x = hash2(i, 7, 3) * W, y = hash2(i, 13, 5) * 430, r = hash2(i, 3, 9) * 1.6 + 0.4;
@@ -1716,7 +1914,7 @@ function drawBackground(hue, scene) {
     ctx.fill();
   }
   // drowned gallery arches + far towers (mid-ground architecture)
-  ctx.fillStyle = `hsla(${hue} 45% 22% / 0.85)`;
+  ctx.fillStyle = `hsla(${hue} 48% 32% / 0.8)`;
   for (let i = 0; i < 6; i++) {
     const ax = 300 + i * 168, ah = 190 + hash2(i, 6, hue) * 130;
     ctx.fillRect(ax, 540 - ah, 26, ah);
@@ -1725,7 +1923,7 @@ function drawBackground(hue, scene) {
     ctx.lineTo(ax + 26, 540); ctx.closePath(); ctx.fill();
     ctx.fillStyle = 'rgba(255,214,130,0.5)';
     ctx.fillRect(ax + 8, 540 - ah + 34, 10, 16);
-    ctx.fillStyle = `hsla(${hue} 45% 22% / 0.85)`;
+    ctx.fillStyle = `hsla(${hue} 48% 32% / 0.8)`;
   }
   // hanging harbour lanterns on a sagging line
   ctx.strokeStyle = 'rgba(220,235,255,0.28)'; ctx.lineWidth = 1.6;
@@ -1740,7 +1938,7 @@ function drawBackground(hue, scene) {
   }
   // lighthouse silhouette + beam
   const lx = scene === 'menu' ? 118 : 66;
-  ctx.fillStyle = 'rgba(10,22,42,0.92)';
+  ctx.fillStyle = 'rgba(22,44,76,0.92)';
   ctx.beginPath();
   ctx.moveTo(lx - 34, 560); ctx.lineTo(lx - 20, 190); ctx.lineTo(lx + 20, 190); ctx.lineTo(lx + 34, 560); ctx.closePath(); ctx.fill();
   ctx.fillRect(lx - 27, 158, 54, 36);
@@ -1758,7 +1956,7 @@ function drawBackground(hue, scene) {
   lg.addColorStop(0, 'rgba(255,230,160,0.95)'); lg.addColorStop(1, 'rgba(255,200,90,0)');
   ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lx, 176, 46, 0, TAU); ctx.fill();
   // distant rocks + sea
-  ctx.fillStyle = 'rgba(12,30,52,0.92)';
+  ctx.fillStyle = 'rgba(24,54,88,0.9)';
   ctx.beginPath(); ctx.moveTo(0, 520);
   for (let x = 0; x <= W; x += 80) ctx.lineTo(x, 500 + hash2(x, 4, 8) * 42);
   ctx.lineTo(W, 560); ctx.lineTo(0, 560); ctx.closePath(); ctx.fill();
@@ -1862,10 +2060,10 @@ function drawCard(inst, x, y, w, h, opts) {
   ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = opts.hover ? 22 : 10; ctx.shadowOffsetY = 5;
   rr(0, 0, w, h, 12);
   const g = ctx.createLinearGradient(0, 0, 0, h);
-  if (def.type === 'attack') { g.addColorStop(0, '#8a3346'); g.addColorStop(0.55, '#5c2434'); g.addColorStop(1, '#38182a'); }
-  else if (def.type === 'power') { g.addColorStop(0, '#5e4396'); g.addColorStop(0.55, '#43306e'); g.addColorStop(1, '#281c48'); }
-  else if (def.type === 'curse' || def.type === 'status') { g.addColorStop(0, '#4c3560'); g.addColorStop(1, '#241832'); }
-  else { g.addColorStop(0, '#2a6284'); g.addColorStop(0.55, '#1f4c68'); g.addColorStop(1, '#14324a'); }
+  if (def.type === 'attack') { g.addColorStop(0, '#b8435c'); g.addColorStop(0.55, '#84304a'); g.addColorStop(1, '#54243c'); }
+  else if (def.type === 'power') { g.addColorStop(0, '#7d5cc0'); g.addColorStop(0.55, '#5a4396'); g.addColorStop(1, '#3a2c66'); }
+  else if (def.type === 'curse' || def.type === 'status') { g.addColorStop(0, '#654a80'); g.addColorStop(1, '#38284c'); }
+  else { g.addColorStop(0, '#3786ad'); g.addColorStop(0.55, '#2a6a90'); g.addColorStop(1, '#1d4c6a'); }
   ctx.fillStyle = g; ctx.fill();
   ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
   ctx.strokeStyle = opts.selected ? '#ffe066' : RARITY_COLOR[def.rarity];
@@ -1949,7 +2147,7 @@ function drawCard(inst, x, y, w, h, opts) {
   }
   // rules text
   wrapText(cardText(inst), w / 2, ty + (shown.length ? 38 : 20), w - 22,
-    inst.fused ? 11.5 : w > 150 ? 13.5 : 12.5, '#f2f7ff', 'center', inst.fused ? 14 : 16.5, 550);
+    inst.fused ? 11.5 : w > 150 ? 13.5 : w < 120 ? 10.5 : 12.5, '#f2f7ff', 'center', inst.fused || w < 120 ? 13.5 : 16.5, 550);
   // cost orb
   ctx.beginPath(); ctx.arc(17, 17, 15, 0, TAU);
   const cg = ctx.createRadialGradient(12, 11, 2, 17, 17, 16);
@@ -2000,7 +2198,7 @@ function drawKeeper(x, y, s, hue) {
   ctx.beginPath(); ctx.ellipse(0, 96 - bob, 52, 12, 0, 0, TAU); ctx.fill();
   // cloak
   const cg = ctx.createLinearGradient(0, -70, 0, 95);
-  cg.addColorStop(0, `hsl(${hue} 52% 40%)`); cg.addColorStop(1, `hsl(${hue} 58% 20%)`);
+  cg.addColorStop(0, `hsl(${hue} 58% 50%)`); cg.addColorStop(1, `hsl(${hue} 60% 28%)`);
   ctx.fillStyle = cg;
   ctx.beginPath();
   ctx.moveTo(0, -72);
@@ -2055,8 +2253,8 @@ function drawEnemyBody(e) {
   ctx.beginPath(); ctx.ellipse(0, 84, 72, 15, 0, 0, TAU); ctx.stroke();
   ctx.fillStyle = 'rgba(0,0,0,0.42)';
   ctx.beginPath(); ctx.ellipse(0, 82, 62, 13, 0, 0, TAU); ctx.fill();
-  const body = `hsl(${hue} 58% ${e.flash > 0.4 ? 72 : 44}%)`;
-  const dark = `hsl(${hue} 58% 24%)`, light = `hsl(${hue} 85% 68%)`;
+  const body = `hsl(${hue} 66% ${e.flash > 0.4 ? 76 : 54}%)`;
+  const dark = `hsl(${hue} 60% 30%)`, light = `hsl(${hue} 90% 74%)`;
   ctx.fillStyle = body; ctx.strokeStyle = dark; ctx.lineWidth = 3; ctx.lineJoin = 'round';
   const eyes = (pts, r) => {
     for (const p of pts) {
@@ -2289,8 +2487,8 @@ function drawMenu() {
   button(292, 576, 132, 54, 'How to play', () => { G.prevScreen = 'menu'; G.screen = 'help'; }, { size: 15 });
   button(440, 638, 300, 42, `☀ DAILY CLIMB · seed ${dailySeed()}`, () => { audio(); newRun(G.keeperSel, G.ascSel, dailySeed(), true); sfx('bell'); }, { size: 15.5 });
   button(760, 638, 220, 42, `Keeper's Ledger (${Object.keys(meta.ach).length}/${ACHIEVEMENTS.length})`, () => { G.prevScreen = 'menu'; G.screen = 'ledger'; sfx('click'); }, { size: 14.5 });
-  button(292, 638, 132, 42, 'Systems', () => { G.prevScreen = 'menu'; G.screen = 'help'; }, { size: 14.5 });
-  txt(`Runs ${meta.runs} · Victories ${meta.wins} · Best score ${meta.bestScore} · Achievements ${Object.keys(meta.ach).length}/${ACHIEVEMENTS.length} · Ascension unlocked ${meta.ascUnlocked} · 1-0 cards · E end turn · D deck · M mute`, 640, 700, 13, '#a9c2dc', 'center', 600);
+  button(292, 638, 132, 42, `✦ Stars ${constellationLit()}/12`, () => { G.prevScreen = 'menu'; G.screen = 'constellation'; sfx('click'); }, { size: 14.5 });
+  txt(`Runs ${meta.runs} · Victories ${meta.wins} · Best score ${meta.bestScore} · ★ ${meta.stars} Starlight · Constellation ${constellationLit()}/12 · Achievements ${Object.keys(meta.ach).length}/${ACHIEVEMENTS.length} · 1-0 cards · E end turn · F companion · M mute`, 640, 700, 13, '#cfe2f7', 'center', 600);
 }
 function drawHelp() {
   drawBackground(215, 'menu');
@@ -2303,7 +2501,7 @@ function drawHelp() {
     ['Building', 'After combat choose 1 of 3 cards (or skip — a lean deck is a strong deck). Rest sites heal or upgrade a card. Shops sell cards, relics, potions and card removal. Potions sit in the top bar; click to use.'],
     ['Combo & Forge', 'Every 3rd card each turn triggers a Lantern Surge (+1 Energy, draw 1, +4 Block). Elites carry modifiers (Armored, Gilded, Storm-touched…); bosses enrage in phases at 66% and 33% HP. Rest sites are Forges: temper a card, melt one for gold, or reforge it into a new card.'],
     ['Tide, Companion, Fusion', 'Combat weather cycles Flood → Slack → Ebb → Storm each turn, bending attack, Block, draw and Surge rules (banner forecasts it). Your companion charges Bond as you play cards — press F at 6 to unleash them; they level up as you win. Rest-site Forges can also FUSE two cards into one welded card with both effects. The Archetype tracker (Brine / Storm / Bulwark / Ember) scores your deck and pays tier I-III bonuses in combat.'],
-    ['Meta', 'Win to unlock the next Ascension. Daily Climb = today\'s date seed. The Keeper\'s Ledger tracks history and 22 achievements; gold dashes forecast your route.'],
+    ['Stars, Markets, Ledger', 'Every run earns ★ Starlight: spend it on the Lantern Constellation star map (menu) — 12 permanent stars in Flame/Tide/Gull/Bond branches. Storm Markets anchor in every act: six priced offers, a -40% storm sale, one haggle that can backfire. Win to unlock Ascensions; Daily Climb = today\'s seed; the Ledger tracks 25 achievements and every run ends with a damage-by-combat summary graph.'],
   ];
   let y = 144;
   for (const [h, b] of lines) {
@@ -2346,7 +2544,7 @@ function mapNodePos(n) {
 }
 function routeForecast() {
   const R = G.R, nodes = R.map.nodes;
-  const score = { combat: 1, elite: 3, rest: 4, shop: 3, event: 2, treasure: 5, boss: 6 };
+  const score = { combat: 1, elite: 3, rest: 4, shop: 3, market: 4, event: 2, treasure: 5, boss: 6 };
   const memo = {};
   const best = (key) => {
     if (memo[key]) return memo[key];
@@ -2472,7 +2670,7 @@ function drawMap() {
     }
     txt(a.tier >= 3 ? 'MAX' : `${a.score} · +${a.next}`, 252, y, 11.5, a.color, 'right', 800);
   });
-  txt(`Relics (${R.relics.length}) · Kills ${R.stats.kills} · Surges ${R.stats.surges || 0}`, 32, 532, 12.5, '#ffe9b0', 'left', 750);
+  txt(`Relics (${R.relics.length}) · Kills ${R.stats.kills} · Surges ${R.stats.surges || 0} · ★ ${meta.stars}`, 32, 532, 12.5, '#ffe9b0', 'left', 750);
   drawRelicRow(28, 542);
   button(32, 586, 220, 36, `View deck (${R.deck.length})  [D]`, () => openDeckView('Your Deck', R.deck, null), { size: 14 });
   button(32, 628, 220, 36, 'Save & main menu', () => { saveRun(); G.screen = 'menu'; G.R = null; }, { size: 14 });
@@ -2481,13 +2679,13 @@ function drawMap() {
   panel(1012, 58, 252, 646, 'rgba(6,14,26,0.86)');
   txt('Chart of Rooms', 1030, 88, 16, '#ffe9b0', 'left', 800);
   Object.entries(NODE_TYPES).forEach(([type, def], i) => {
-    const y = 124 + i * 44;
+    const y = 118 + i * 38;
     ctx.beginPath(); ctx.arc(1052, y, 17, 0, TAU);
     ctx.fillStyle = `hsl(${def.hue} 55% 24%)`; ctx.fill();
     ctx.strokeStyle = `hsl(${def.hue} 80% 62%)`; ctx.lineWidth = 2; ctx.stroke();
     drawIcon(def.icon, 1052, y, 22, '#fff4d6');
     txt(def.label, 1080, y - 7, 14, '#eaf3ff', 'left', 700);
-    txt({ combat: 'cards + gold', elite: 'relic reward', rest: 'heal / upgrade', shop: 'spend gold', event: 'a strange bargain', treasure: 'relic + gold', boss: 'end of the act' }[type], 1080, y + 11, 11.5, '#93a9c4', 'left', 500);
+    txt({ combat: 'cards + gold', elite: 'relic reward', rest: 'heal / upgrade', shop: 'spend gold', market: 'haggle the merchant', event: 'a strange bargain', treasure: 'relic + gold', boss: 'end of the act' }[type], 1080, y + 11, 11.5, '#93a9c4', 'left', 500);
   });
   txt('✦ Route Forecast', 1030, 452, 15.5, '#ffe066', 'left', 900);
   txt('gold dashes = best lit path', 1030, 474, 11.5, '#93a9c4', 'left', 600);
@@ -2722,7 +2920,7 @@ function drawCombat() {
     const rot = (i - (n - 1) / 2) * 0.045;
     const hov = G.mouse.x >= cx - cw / 2 && G.mouse.x <= cx + cw / 2 && G.mouse.y >= 500 && G.mouse.y <= 716;
     const sel = G.selected === i;
-    const y = 502 + Math.abs(i - (n - 1) / 2) * 7 - (hov || sel ? 38 : 0);
+    const y = 494 + Math.abs(i - (n - 1) / 2) * 7 - (hov || sel ? 38 : 0);
     const cost = cardCost(inst), fx = cardFx(inst);
     const playable = !fx.unplayable && cost <= C.energy && !G.busy;
     drawCard(inst, cx - cw / 2, y, cw, ch, { rot: hov || sel ? 0 : rot, hover: hov, selected: sel, playable, keyHint: String((i + 1) % 10) });
@@ -3012,6 +3210,140 @@ function drawBossRelic() {
   });
   button(560, 580, 160, 48, 'Skip  [S]', () => chooseBossRelic(null), { size: 16 });
 }
+function drawConstellation() {
+  drawBackground(225, 'menu');
+  txt('✦ THE LANTERN CONSTELLATION', 440, 56, 36, '#ffe9b0', 'center', 900);
+  txt('Runs earn ★ Starlight — light stars forever.', 440, 90, 14.5, '#d7e6f7', 'center', 600);
+  // branch lines from the heart
+  const cx = 440, cy = 405;
+  for (const n of CONSTELLATION) {
+    const from = n.req ? CONSTELLATION.find(x => x.id === n.req) : { x: cx, y: cy };
+    const lit = !!(meta.constellation && meta.constellation[n.id]);
+    ctx.strokeStyle = lit ? `hsla(${n.hue} 95% 72% / 0.95)` : 'rgba(170,205,245,0.35)';
+    ctx.lineWidth = lit ? 3.4 : 2;
+    ctx.setLineDash(lit ? [] : [6, 7]);
+    ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(n.x, n.y); ctx.stroke(); ctx.setLineDash([]);
+  }
+  // the heart
+  const hg = ctx.createRadialGradient(cx, cy, 4, cx, cy, 74);
+  hg.addColorStop(0, 'rgba(255,236,170,0.9)'); hg.addColorStop(1, 'rgba(255,200,90,0)');
+  ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(cx, cy, 74, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, 34, 0, TAU);
+  ctx.fillStyle = 'rgba(52,38,14,0.95)'; ctx.fill();
+  ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2.6; ctx.stroke();
+  drawIcon('lantern', cx, cy, 44, '#ffe9a8');
+  txt('THE LANTERN', cx, cy + 52, 11.5, '#ffe9b0', 'center', 900);
+  const branchLabels = [['FLAME', 732, 122, '#ffb35c'], ['TIDE', 150, 122, '#6fd3e7'], ['GULL', 732, 692, '#ffd166'], ['BOND', 150, 692, '#ffb3d9']];
+  for (const [label, x, y, color] of branchLabels) txt('✦ ' + label, x, y, 15, color, 'center', 900);
+  for (const n of CONSTELLATION) {
+    const lit = !!(meta.constellation && meta.constellation[n.id]);
+    const reqMet = !n.req || !!(meta.constellation && meta.constellation[n.req]);
+    const afford = (meta.stars || 0) >= n.cost;
+    const sel = G.constSel === n.id;
+    const pulse = lit ? 1 + Math.sin(G.t * 3 + n.x) * 0.07 : 1;
+    const rad = 30 * pulse;
+    if (lit || (reqMet && afford)) {
+      const glow = ctx.createRadialGradient(n.x, n.y, 2, n.x, n.y, 58);
+      glow.addColorStop(0, `hsla(${n.hue} 95% 72% / ${lit ? 0.65 : 0.35})`); glow.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(n.x, n.y, 58, 0, TAU); ctx.fill();
+    }
+    ctx.beginPath(); ctx.arc(n.x, n.y, rad, 0, TAU);
+    ctx.fillStyle = lit ? `hsl(${n.hue} 62% 34%)` : reqMet ? 'rgba(20,40,68,0.95)' : 'rgba(14,26,46,0.9)';
+    ctx.fill();
+    ctx.strokeStyle = sel ? '#ffffff' : lit ? `hsl(${n.hue} 95% 74%)` : reqMet && afford ? '#ffe066' : 'rgba(150,180,220,0.5)';
+    ctx.lineWidth = sel ? 3.4 : 2.4; ctx.stroke();
+    drawIcon(n.icon, n.x, n.y - 4, 34, lit || reqMet ? `hsl(${n.hue} 95% 80%)` : '#637b9c');
+    txt(lit ? 'LIT ✓' : n.cost + ' ★', n.x, n.y + 18, 11.5, lit ? '#a8ffc9' : afford && reqMet ? '#ffe066' : '#93a9c4', 'center', 900);
+    txt(n.name, n.x, n.y + rad + 14, 12.5, lit ? '#fff4d6' : '#cfe2f7', 'center', 800);
+    G.buttons.push({ x: n.x - 42, y: n.y - 42, w: 84, h: 84, label: n.name, act: () => { G.constSel = n.id; sfx('click'); } });
+  }
+  // detail panel
+  panel(872, 56, 372, 608, 'rgba(10,26,50,0.94)', 'rgba(255,209,102,0.6)');
+  txt('★ ' + (meta.stars || 0) + ' Starlight', 1058, 96, 30, '#ffe066', 'center', 900);
+  txt(`${constellationLit()} / 12 stars lit · ${meta.starsEarned || 0} ★ earned all-time`, 1058, 126, 13, '#bfe9ff', 'center', 700);
+  const selNode = CONSTELLATION.find(n => n.id === G.constSel) || CONSTELLATION.find(n => !(meta.constellation && meta.constellation[n.id])) || CONSTELLATION[0];
+  const lit = !!(meta.constellation && meta.constellation[selNode.id]);
+  const reqNode = selNode.req ? CONSTELLATION.find(x => x.id === selNode.req) : null;
+  const reqMet = !reqNode || !!(meta.constellation && meta.constellation[reqNode.id]);
+  drawIcon(selNode.icon, 1058, 196, 72, `hsl(${selNode.hue} 95% 78%)`);
+  txt(selNode.branch.toUpperCase() + ' BRANCH', 1058, 246, 12, `hsl(${selNode.hue} 90% 74%)`, 'center', 900);
+  txt(selNode.name, 1058, 274, 25, '#fff4d6', 'center', 900);
+  wrapText(selNode.desc, 1058, 306, 316, 15.5, '#d7e6f7', 'center', 21);
+  txt(lit ? '✓ Lit — active on every climb' : reqNode && !reqMet ? `Requires ${reqNode.name} first` : `Costs ${selNode.cost} ★ Starlight`,
+    1058, 356, 14.5, lit ? '#a8ffc9' : '#ffd166', 'center', 850);
+  if (!lit) button(958, 382, 200, 50, `Light it · ${selNode.cost} ★`, () => unlockConstellation(selNode.id),
+    { primary: reqMet && (meta.stars || 0) >= selNode.cost, disabled: !reqMet || (meta.stars || 0) < selNode.cost, size: 17 });
+  ['Flame', 'Tide', 'Gull', 'Bond'].forEach((branch, i) => {
+    const nodes = CONSTELLATION.filter(n => n.branch === branch);
+    const litN = nodes.filter(n => meta.constellation && meta.constellation[n.id]).length;
+    const bx = 900 + i * 82;
+    rr(bx, 436, 74, 30, 9); ctx.fillStyle = 'rgba(20,40,68,0.95)'; ctx.fill();
+    ctx.strokeStyle = `hsl(${nodes[0].hue} 85% 66%)`; ctx.lineWidth = 1.4; ctx.stroke();
+    txt(`${branch} ${litN}/3`, bx + 37, 452, 12, `hsl(${nodes[0].hue} 92% 78%)`, 'center', 900);
+  });
+  txt('How Starlight is earned', 900, 492, 15, '#ffe9b0', 'left', 900);
+  wrapText('Finish any run: 1 ★ + 1 per boss felled + 3 for victory + 1 per 1,600 score (max 9). Even a drowned keeper brings home starlight.',
+    900, 516, 316, 13, '#cfe2f7', 'left', 18);
+  txt('Active this climb', 900, 580, 15, '#ffe9b0', 'left', 900);
+  const active = CONSTELLATION.filter(n => meta.constellation && meta.constellation[n.id]).map(n => n.name);
+  wrapText(active.length ? active.join(' · ') : 'No stars lit yet — finish a run, then light your first.',
+    900, 604, 316, 12.5, '#a8ffc9', 'left', 17);
+  button(872, 664, 372, 44, 'Back to the lighthouse  [Esc]', () => { G.screen = 'menu'; }, { primary: true, size: 16 });
+}
+function drawMarket() {
+  const R = G.R, M = G.market;
+  drawBackground(32, 'market');
+  drawTopBar(); drawRelicRow(16, 54);
+  // merchant stall, left
+  panel(16, 96, 252, 520, 'rgba(26,24,40,0.92)', 'rgba(255,209,102,0.65)');
+  for (let i = 0; i < 6; i++) { // striped awning
+    ctx.fillStyle = i % 2 ? '#c94f5e' : '#f4e3c2';
+    ctx.beginPath();
+    ctx.moveTo(24 + i * 40, 104); ctx.lineTo(64 + i * 40, 104); ctx.lineTo(58 + i * 40, 140); ctx.lineTo(30 + i * 40, 140);
+    ctx.closePath(); ctx.fill();
+  }
+  drawKeeper(142, 300, 1.06, 150);
+  drawIcon('feather', 216, 196, 52, '#bfe9ff');
+  txt('MOTHER GULL', 142, 428, 17, '#fff4d6', 'center', 900);
+  txt('wandering merchant · est. the Flood', 142, 450, 11.5, '#a9c2dc', 'center', 600);
+  wrapText(M.haggleMsg, 142, 486, 216, 13.5, '#ffe9b0', 'center', 18);
+  txt(`You hold ● ${R.gold} Gold · ♥ ${R.hp}/${R.maxHp}`, 142, 552, 14, '#ffd166', 'center', 850);
+  txt(`Deck ${R.deck.length} · Relics ${R.relics.length} · ${companionDef().name} Lv${companionState().level}`, 142, 576, 12.5, '#bfe9ff', 'center', 700);
+  txt('⚑ STORM MARKET', 760, 78, 34, '#ffe9b0', 'center', 900);
+  txt('Six offers, one storm sale, one haggle. The gale decides the rest.', 760, 104, 14, '#d7e6f7', 'center', 600);
+  M.offers.forEach((o, i) => {
+    const x = 284 + (i % 3) * 324, y = 122 + Math.floor(i / 3) * 252, w = 308, h = 238;
+    const afford = !o.sold && R.gold >= o.price && (!o.hpCost || R.hp > o.hpCost);
+    const hov = afford && G.mouse.x >= x && G.mouse.x <= x + w && G.mouse.y >= y && G.mouse.y <= y + h;
+    panel(x, y, w, h, o.sold ? 'rgba(18,28,44,0.9)' : hov ? 'rgba(34,52,84,0.96)' : 'rgba(14,30,54,0.94)',
+      o.sale && !o.sold ? '#ffe066' : `hsl(${o.hue} 80% 62%)`);
+    if (o.sale && !o.sold) {
+      rr(x + w - 132, y + 10, 122, 26, 12); ctx.fillStyle = '#c94f5e'; ctx.fill();
+      ctx.strokeStyle = '#ffd3da'; ctx.lineWidth = 1.4; ctx.stroke();
+      txt('⚡ STORM SALE -40%', x + w - 71, y + 24, 10.5, '#fff', 'center', 900);
+    }
+    txt(o.title.toUpperCase(), x + 18, y + 24, 11.5, `hsl(${o.hue} 90% 76%)`, 'left', 900);
+    if (o.kind === 'card') drawCard(o.inst, x + 16, y + 42, 104, 146, { playable: afford });
+    else {
+      const glow = ctx.createRadialGradient(x + 68, y + 112, 4, x + 68, y + 112, 66);
+      glow.addColorStop(0, `hsla(${o.hue} 92% 72% / 0.55)`); glow.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x + 68, y + 112, 66, 0, TAU); ctx.fill();
+      drawIcon(o.icon, x + 68, y + 112, 84, `hsl(${o.hue} 92% 78%)`);
+    }
+    const tx = x + 136;
+    wrapText(o.name, tx, y + 58, w - 152, 17, o.sold ? '#8fa3ba' : '#fff4d6', 'left', 21, 850);
+    wrapText(o.desc, tx, y + 104, w - 152, 12.5, '#cfe2f7', 'left', 16.5);
+    const priceLabel = o.sold ? 'SOLD ✓' : o.hpCost ? `Pay ${o.hpCost} HP` : `● ${o.price} Gold`;
+    if (o.was && !o.sold) txt('was ● ' + o.was, tx, y + 168, 12, '#ff9d9d', 'left', 750);
+    txt(priceLabel, tx, y + 190, 17, o.sold ? '#8fa3ba' : afford ? '#ffd166' : '#ff9d9d', 'left', 900);
+    txt(String(i + 1), x + w - 18, y + h - 18, 12.5, '#93a9c4', 'center', 800);
+    if (afford) G.buttons.push({ x, y, w, h, label: o.name, act: () => buyMarketOffer(i) });
+  });
+  button(284, 632, 308, 54, M.haggled ? 'Haggle spent' : '🗣 Haggle once  [H]', () => haggleMarket(),
+    { disabled: M.haggled, size: 17 });
+  button(608, 632, 308, 54, 'View deck  [D]', () => openDeckView('Your Deck', R.deck, null), { size: 16 });
+  button(932, 632, 324, 54, 'Leave the market  [Esc]', () => leaveRoom(), { primary: true, size: 17 });
+}
 function drawDeckView() {
   const dv = G.deckView;
   drawBackground(215, 'deck');
@@ -3043,38 +3375,115 @@ function drawDeckView() {
 function drawEnd(win) {
   const R = G.R, info = G.overInfo;
   drawBackground(win ? 45 : 265, 'end');
+  const prog = clamp((G.t - (info.t0 || 0)) / 1.1, 0, 1);
+  const ease = 1 - Math.pow(1 - prog, 3);
   if (win) {
-    const lg = ctx.createRadialGradient(640, 240, 10, 640, 240, 420);
-    lg.addColorStop(0, 'rgba(255,236,170,0.65)'); lg.addColorStop(1, 'rgba(255,200,90,0)');
-    ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(640, 240, 420, 0, TAU); ctx.fill();
-    drawIcon('lantern', 640, 218, 150, '#ffe9a8');
-  } else drawKeeper(640, 252, 1.15, KEEPERS[R.keeper].hue);
-  txt(win ? 'THE LANTERN BURNS AGAIN' : 'THE LIGHT GOES OUT', 640, win ? 352 : 392, 42, win ? '#ffe9b0' : '#c9b8ff', 'center', 900);
-  txt(win ? 'Dawn breaks over a coast that can see again. The keeper writes one line in the log: "Lit. Kept. Home."' :
-    `The gloom takes ${KEEPERS[R.keeper].name} on floor ${Math.max(1, R.floor)} of ${ACTS[R.act].short}. Somewhere above, a lamp waits for the next keeper.`,
-    640, win ? 388 : 428, 15.5, '#d7e6f7', 'center', 600);
-  const py = win ? 416 : 456;
-  panel(340, py, 600, 168, 'rgba(8,16,32,0.92)', '#ffd166');
-  txt(info.rating, 430, py + 62, 72, info.rating === 'S' ? '#ffd166' : '#bfe9ff', 'center', 900);
-  txt('KEEPER\'S RATING', 430, py + 116, 11.5, '#93a9c4', 'center', 850);
-  txt('Score ' + info.score, 430, py + 142, 19, '#ffe9b0', 'center', 850);
+    const lg = ctx.createRadialGradient(640, 90, 10, 640, 90, 520);
+    lg.addColorStop(0, 'rgba(255,236,170,0.55)'); lg.addColorStop(1, 'rgba(255,200,90,0)');
+    ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(640, 90, 520, 0, TAU); ctx.fill();
+  }
+  txt(win ? '✦ THE LANTERN BURNS AGAIN ✦' : 'THE LIGHT GOES OUT', 640, 66, 42, win ? '#ffe9b0' : '#d8c9ff', 'center', 900);
+  txt(win ? 'Dawn breaks over a coast that can see again. The keeper writes one line in the log: “Lit. Kept. Home.”'
+    : `The gloom takes ${KEEPERS[R.keeper].name} on floor ${Math.max(1, R.floor)} of ${ACTS[R.act].short}. Somewhere above, a lamp waits for the next keeper.`,
+    640, 102, 14.5, '#eaf3ff', 'center', 600);
+  // left: rating + ledger rows
+  panel(24, 124, 296, 486, 'rgba(10,26,50,0.94)', '#ffd166');
+  if (win) drawIcon('lantern', 96, 196, 92, '#ffe9a8'); else drawKeeper(96, 200, 0.72, KEEPERS[R.keeper].hue);
+  txt(info.rating, 232, 186, 84, info.rating === 'S' ? '#ffd166' : '#bfe9ff', 'center', 900);
+  txt("KEEPER'S RATING", 232, 238, 11, '#a9c2dc', 'center', 850);
+  txt('Score ' + info.score, 172, 272, 21, '#ffe9b0', 'center', 900);
+  rr(52, 292, 240, 40, 12); ctx.fillStyle = 'rgba(52,40,14,0.95)'; ctx.fill();
+  ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 1.6; ctx.stroke();
+  txt(`★ +${info.stars || 0} Starlight earned`, 172, 306, 15.5, '#ffe066', 'center', 900);
+  txt(`${meta.stars} ★ banked · Constellation ${constellationLit()}/12`, 172, 324, 11.5, '#ffe9b0', 'center', 700);
   const rows = [
-    [`Act reached`, `${R.act + 1} · Floor ${Math.max(1, R.floor)}`],
-    [`Kills / Elites / Bosses`, `${R.stats.kills} / ${R.stats.elites} / ${R.stats.bosses}`],
-    [`Deck / Relics`, `${R.deck.length} cards / ${R.relics.length} relics`],
-    [`Companion / Fusions`, `${companionDef().name} Lv${companionState().level} · ${R.stats.companionUses || 0} unleashes / ${R.stats.fusions || 0} fusions`],
-    [`Gold held / earned`, `${R.gold} / ${R.stats.goldEarned}`],
-    [`Damage dealt / taken`, `${R.stats.dmgDealt} / ${R.stats.dmgTaken}`],
-    [`Time / Seed / Ascension`, `${fmtTime(info.timeSec)} / ${R.seed} / ${R.asc}`],
+    ['Keeper / Act', `${KEEPERS[R.keeper].name} · ${R.act + 1}`],
+    ['Floor reached', String(Math.max(1, R.floor))],
+    ['Kills / Elites / Bosses', `${R.stats.kills} / ${R.stats.elites} / ${R.stats.bosses}`],
+    ['Cards played / Surges', `${R.stats.cardsPlayed} / ${R.stats.surges || 0}`],
+    ['Companion', `${companionDef().name} Lv${companionState().level} · ${R.stats.companionUses || 0} unleashes`],
+    ['Fusions / Market buys', `${R.stats.fusions || 0} / ${R.stats.marketBuys || 0}`],
+    ['Gold held / earned', `${R.gold} / ${R.stats.goldEarned}`],
+    ['Damage dealt / taken', `${R.stats.dmgDealt} / ${R.stats.dmgTaken}`],
+    ['Time / Seed / Asc', `${fmtTime(info.timeSec)} / ${R.seed} / ${R.asc}${R.daily ? ' · DAILY' : ''}`],
   ];
   rows.forEach(([a, b], i) => {
-    const y = py + 26 + i * 21;
-    txt(a, 540, y, 14, '#a9c2dc', 'left', 600);
-    txt(b, 900, y, 14.5, '#fff4d6', 'right', 750);
+    const y = 356 + i * 27;
+    txt(a, 44, y, 12.5, '#a9c2dc', 'left', 600);
+    txt(b, 300, y, 13, '#fff4d6', 'right', 800);
   });
-  drawRelicRow(340, py + 182);
-  button(380, 656, 240, 50, 'New climb', () => { G.menuSeed = Math.floor(Math.random() * 1000000000); G.screen = 'menu'; G.R = null; }, { primary: true, size: 17 });
-  button(660, 656, 240, 50, 'Main menu', () => { G.screen = 'menu'; G.R = null; }, { size: 17 });
+  // centre: damage-by-combat graph
+  panel(336, 124, 540, 312, 'rgba(10,26,50,0.94)', 'rgba(140,220,255,0.6)');
+  txt('⚔ DAMAGE BY COMBAT', 356, 148, 16, '#bfe9ff', 'left', 900);
+  txt('dealt', 716, 148, 12.5, '#ffb35c', 'right', 850);
+  rr(724, 142, 14, 12, 3); ctx.fillStyle = '#ff9d5c'; ctx.fill();
+  txt('taken', 806, 148, 12.5, '#ff8fa3', 'right', 850);
+  rr(814, 142, 14, 12, 3); ctx.fillStyle = '#e5484d'; ctx.fill();
+  const log = (R.stats.combatLog || []).slice(-24);
+  const gx = 356, gy = 176, gw = 500, gh = 196;
+  const maxV = Math.max(40, ...log.flatMap(c => [c.dealt, c.taken]));
+  for (let i = 0; i <= 4; i++) {
+    const y = gy + gh - (gh * i / 4);
+    ctx.strokeStyle = 'rgba(150,190,230,0.22)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(gx, y); ctx.lineTo(gx + gw, y); ctx.stroke();
+    txt(String(Math.round(maxV * i / 4)), gx + gw + 6, y, 10.5, '#93a9c4', 'left', 650);
+  }
+  if (!log.length) txt('No combats fought — the graph is a calm sea.', gx + gw / 2, gy + gh / 2, 15, '#a9c2dc', 'center', 650);
+  const slot = log.length ? gw / log.length : gw;
+  log.forEach((c, i) => {
+    const bw = Math.max(3, slot * 0.34);
+    const x = gx + i * slot + slot * 0.12;
+    const dh = gh * (c.dealt / maxV) * ease, th = gh * (c.taken / maxV) * ease;
+    rr(x, gy + gh - dh, bw, Math.max(2, dh), 2); ctx.fillStyle = c.kind === 'boss' ? '#ffd166' : '#ff9d5c'; ctx.fill();
+    rr(x + bw + 2, gy + gh - th, bw, Math.max(2, th), 2); ctx.fillStyle = '#e5484d'; ctx.fill();
+    if (c.kind === 'boss' || c.kind === 'elite') txt(c.kind === 'boss' ? '♛' : '✦', x + bw, gy + gh + 14, 12, c.kind === 'boss' ? '#ffd166' : '#ffb3d9', 'center', 900);
+  });
+  txt(log.length ? `combats 1–${log.length} · ♛ boss · ✦ elite · tallest bar ${maxV}` : '', gx, gy + gh + 34, 12, '#a9c2dc', 'left', 650);
+  // centre-bottom: most played + archetype
+  panel(336, 452, 540, 158, 'rgba(10,26,50,0.94)', 'rgba(255,179,217,0.55)');
+  txt('✦ MOST-PLAYED CARDS', 356, 476, 15, '#ffb3d9', 'left', 900);
+  const plays = Object.entries(R.stats.cardPlays || {}).filter(([id]) => CARDS[id]).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  if (!plays.length) txt('No cards played.', 356, 510, 14, '#a9c2dc', 'left', 600);
+  plays.forEach(([id, n], i) => {
+    const y = 506 + i * 32, def = CARDS[id];
+    drawIcon(def.icon, 374, y, 26, `hsl(${def.hue} 92% 76%)`);
+    txt(def.name, 394, y, 14.5, '#fff4d6', 'left', 800);
+    const maxN = plays[0][1];
+    rr(560, y - 7, 220, 14, 7); ctx.fillStyle = 'rgba(40,54,80,0.95)'; ctx.fill();
+    rr(560, y - 7, Math.max(12, 220 * n / maxN) * ease, 14, 7); ctx.fillStyle = `hsl(${def.hue} 88% 64%)`; ctx.fill();
+    txt('×' + n, 852, y, 14, '#ffe9b0', 'right', 900);
+  });
+  const dom = archetypeInfo(R.deck)[0];
+  txt(`Archetype: ${dom.label} ${dom.tier ? 'I'.repeat(dom.tier) : ''} · ${R.deck.filter(c => c.fused).length} fused · ${R.deck.filter(c => c.up).length} tempered`,
+    356, 594, 13, dom.color, 'left', 800);
+  // right: final deck + relics
+  panel(892, 124, 364, 486, 'rgba(10,26,50,0.94)', 'rgba(255,209,102,0.55)');
+  txt(`FINAL DECK (${R.deck.length})`, 912, 148, 16, '#ffe9b0', 'left', 900);
+  const sorted = R.deck.slice().sort((a, b) => cardName(a).localeCompare(cardName(b)));
+  sorted.slice(0, 22).forEach((inst, i) => {
+    const col = i % 2, row = Math.floor(i / 2);
+    const x = 912 + col * 178, y = 176 + row * 24;
+    ctx.beginPath(); ctx.arc(x + 8, y, 8, 0, TAU);
+    ctx.fillStyle = '#f4b942'; ctx.fill();
+    txt(String(cardCost(inst)), x + 8, y + 1, 10.5, '#3a2405', 'center', 900);
+    const nm = cardName(inst);
+    txt(nm.length > 19 ? nm.slice(0, 18) + '…' : nm, x + 22, y, 11.5,
+      inst.fused ? '#ffe066' : inst.up ? '#a8ffc9' : '#d7e6f7', 'left', 700);
+  });
+  if (sorted.length > 22) txt(`…and ${sorted.length - 22} more`, 912, 176 + 11 * 24, 12, '#a9c2dc', 'left', 650);
+  txt(`RELICS (${R.relics.length})`, 912, 462, 15, '#ffe9b0', 'left', 900);
+  R.relics.forEach((id, i) => {
+    const rel = RELICS[id], rx = 924 + i * 34;
+    ctx.beginPath(); ctx.arc(rx, 494, 15, 0, TAU);
+    ctx.fillStyle = `hsl(${rel.hue} 45% 20%)`; ctx.fill();
+    ctx.strokeStyle = `hsl(${rel.hue} 80% 62%)`; ctx.lineWidth = 1.6; ctx.stroke();
+    drawIcon(rel.icon, rx, 494, 21, `hsl(${rel.hue} 90% 74%)`);
+  });
+  wrapText(R.relics.map(id => RELICS[id].name).join(' · ') || 'No relics — the tide kept them.',
+    912, 532, 326, 11.5, '#cfe2f7', 'left', 15);
+  button(24, 632, 296, 54, 'New climb', () => { G.menuSeed = Math.floor(Math.random() * 1000000000); G.screen = 'menu'; G.R = null; }, { primary: true, size: 18 });
+  button(336, 632, 540, 54, `✦ Spend Starlight — Constellation ${constellationLit()}/12 · ★ ${meta.stars}`, () => { G.screen = 'constellation'; }, { size: 17 });
+  button(892, 632, 364, 54, 'Main menu', () => { G.screen = 'menu'; G.R = null; }, { size: 18 });
 }
 
 // ---------------------------------------------------------------- input
@@ -3131,7 +3540,7 @@ addEventListener('keydown', (ev) => {
   if (key === 'tab') ev.preventDefault();
   if (key === 'm') { toggleMute(); return; }
   const num = key >= '0' && key <= '9' ? (key === '0' ? 9 : parseInt(key, 10) - 1) : -1;
-  if (key === 'd' && G.R && ['treasure', 'shop', 'rest', 'event', 'reward', 'bossrelic'].includes(G.screen)) {
+  if (key === 'd' && G.R && ['treasure', 'shop', 'market', 'rest', 'event', 'reward', 'bossrelic'].includes(G.screen)) {
     openDeckView('Your Deck', G.R.deck, null); return;
   }
   switch (G.screen) {
@@ -3156,6 +3565,14 @@ addEventListener('keydown', (ev) => {
       break;
     case 'shop':
       if (key === 'escape') leaveRoom();
+      break;
+    case 'market':
+      if (key === 'escape') leaveRoom();
+      else if (key === 'h') haggleMarket();
+      else if (num >= 0 && num < G.market.offers.length) buyMarketOffer(num);
+      break;
+    case 'constellation':
+      if (key === 'escape' || key === 'enter') G.screen = 'menu';
       break;
     case 'rest':
       if (num >= 0 && num < 6) {
@@ -3227,6 +3644,8 @@ function frame(ts) {
     case 'combat': drawCombat(); break;
     case 'reward': drawReward(); break;
     case 'shop': drawShop(); break;
+    case 'market': drawMarket(); break;
+    case 'constellation': drawConstellation(); break;
     case 'rest': drawRest(); break;
     case 'event': drawEvent(); break;
     case 'treasure': drawTreasure(); break;
@@ -3277,12 +3696,16 @@ function frame(ts) {
 function stageShot(scene) {
   const seed = Number.isFinite(SEED_PARAM) ? SEED_PARAM >>> 0 : 20261213;
   if (scene === 'cover' || scene === 'boss') {
+    if (scene === 'cover') {
+      meta.stars = 9; meta.starsEarned = 23;
+      meta.constellation = { wick: 1, flareheart: 1, firsttide: 1, ebbdraw: 1, purse: 1, bondstar: 1 };
+    }
     newRun(scene === 'boss' ? 2 : 3, scene === 'boss' ? 2 : 1, seed);
     const R = G.R;
-    R.act = scene === 'boss' ? 2 : 1;
-    R.floor = scene === 'boss' ? 39 : 21;
+    R.act = scene === 'boss' ? 2 : 0;
+    R.floor = scene === 'boss' ? 39 : 11;
     R.gold = scene === 'boss' ? 286 : 174;
-    R.maxHp += 20; R.hp = scene === 'boss' ? 61 : 58;
+    R.maxHp += 20; R.hp = scene === 'boss' ? 61 : 66;
     for (const id of ['oilskin', 'sirenpearl', 'emberheart', 'moonmirror', 'stormglass', 'barnaclecrown', 'tidecompass', 'tidechart', 'forgeheart', 'archetypelens']) {
       if (!R.relics.includes(id)) R.relics.push(id);
     }
@@ -3296,15 +3719,15 @@ function stageShot(scene) {
     startCombat({ type: scene === 'boss' ? 'boss' : 'elite', row: 11 });
     const C = G.C;
     if (scene === 'cover') {
-      C.enemies = [makeEnemy('tidehag', 0), makeEnemy('angler', 1), makeEnemy('lanternwraith', 2)];
-      const mod = ELITE_MODIFIERS.find(m => m.id === 'storm');
+      C.enemies = [makeEnemy('bellkeeper', 0), makeEnemy('jelly', 1), makeEnemy('lampmoth', 2)];
+      const mod = ELITE_MODIFIERS.find(m => m.id === 'gilded');
       C.modifier = mod; C.enemies[0].modifier = mod;
-      C.enemies[0].hp = 57; C.enemies[0].maxHp = 102; C.enemies[0].st.poison = 9; C.enemies[0].st.vuln = 2; C.enemies[0].st.str = 2; C.enemies[0].st.ward = 1;
-      C.enemies[0].intent = { k: 'atk', dmg: 11, hits: 1 };
-      C.enemies[1].hp = 31; C.enemies[1].block = 8; C.enemies[1].st.weak = 1; C.enemies[1].st.poison = 4;
-      C.enemies[1].intent = { k: 'atk', dmg: 6, hits: 2 };
-      C.enemies[2].hp = 22; C.enemies[2].st.vuln = 1;
-      C.enemies[2].intent = { k: 'debuff', weak: 1, frail: 1 };
+      C.enemies[0].hp = 64; C.enemies[0].maxHp = 98; C.enemies[0].st.poison = 9; C.enemies[0].st.vuln = 2; C.enemies[0].block = 10;
+      C.enemies[0].intent = { k: 'atk', dmg: 10, hits: 2 };
+      C.enemies[1].hp = 24; C.enemies[1].maxHp = 32; C.enemies[1].st.weak = 1; C.enemies[1].st.poison = 4;
+      C.enemies[1].intent = { k: 'debuff', weak: 1, frail: 1 };
+      C.enemies[2].hp = 17; C.enemies[2].maxHp = 25; C.enemies[2].st.vuln = 1;
+      C.enemies[2].intent = { k: 'atk', dmg: 6, hits: 1 };
     } else {
       C.enemies.push(makeEnemy('stormdiver', 1));
       C.enemies[0].hp = 168; C.enemies[0].maxHp = 333; C.enemies[0].phase = 2;
@@ -3317,12 +3740,12 @@ function stageShot(scene) {
       { id: 'anchor', up: 0, fused: 'wardstone', fusedUp: 0 }, { id: 'stormdiver', up: 0 }, { id: 'companioncall', up: 0 },
       { id: 'glassstorm', up: 0 }, { id: 'synergyblade', up: 0 }, { id: 'undertow', up: 1 }, { id: 'floodgate', up: 0 },
     ] : [
-      { id: 'shellbreak', up: 1, fused: 'saltward', fusedUp: 1 }, { id: 'floodgate', up: 0 }, { id: 'companioncall', up: 0 },
-      { id: 'glassstorm', up: 0 }, { id: 'synergyblade', up: 0 }, { id: 'undertow', up: 1 }, { id: 'anchor', up: 0 },
+      { id: 'shellbreak', up: 1, fused: 'saltward', fusedUp: 1 }, { id: 'sunbeam', up: 0 }, { id: 'companioncall', up: 0 },
+      { id: 'glassstorm', up: 0 }, { id: 'synergyblade', up: 0 }, { id: 'undertow', up: 1 },
     ];
-    C.tide = 3; C.bond = BOND_MAX; C.arch = archetypeInfo(R.deck);
+    C.tide = scene === 'boss' ? 3 : 0; C.bond = BOND_MAX; C.arch = archetypeInfo(R.deck);
     C.combo = 2; C.cardsThisTurn = 2; C.surges = 1;
-    G.selected = 0;
+    G.selected = -1; G.mouse = { x: -100, y: -100 };
     C.drawPile = R.deck.slice(0, 9).map(c => ({ ...c }));
     C.discard = R.deck.slice(9, 15).map(c => ({ ...c }));
     C.exhaust = [{ id: 'glass', up: 0 }, { id: 'lampoil', up: 0 }];
@@ -3336,10 +3759,10 @@ function stageShot(scene) {
       'Phase 2: it enrages (+2 Flare).',
       'Fused Anchor + Wardstone in hand.',
     ] : [
-      'ELITE — Storm-touched Tide Hag!',
-      'TIDE STORM: Surge strikes ALL!',
+      'ELITE — Gilded Bell Keeper!',
+      'TIDE FLOOD: attacks +2, rot ticks +2.',
       'Vesper the Storm Eel is READY [F]!',
-      'Brine Alchemist III: rot everywhere.',
+      '✦ Constellation: 6/12 stars lit.',
       'Fused Shellbreaker + Salt Ward!',
     ];
     G.toasts = []; G.floaters = [];
@@ -3427,6 +3850,66 @@ function stageShot(scene) {
       { win: true, score: 3650, rating: 'A', keeper: 'Wren Halloway', act: 3, floor: 39, seed: 424242, asc: 0, daily: false, kills: 58, deck: 21, relics: 8 },
     ];
     G.screen = 'ledger';
+  } else if (scene === 'constellation') {
+    meta.stars = 9; meta.starsEarned = 23; meta.runs = Math.max(meta.runs, 6); meta.wins = Math.max(meta.wins, 2);
+    meta.constellation = { wick: 1, flareheart: 1, firsttide: 1, ebbdraw: 1, purse: 1, bondstar: 1 };
+    G.constSel = 'dawncrown';
+    G.mouse = { x: -100, y: -100 };
+    G.screen = 'constellation';
+  } else if (scene === 'market') {
+    newRun(1, 1, seed);
+    const R = G.R;
+    R.act = 1; R.floor = 18; R.gold = 342; R.hp = 47; R.maxHp = 82;
+    for (const id of ['gildedcompass', 'emberheart', 'tidebottle', 'archetypelens']) if (!R.relics.includes(id)) R.relics.push(id);
+    R.potions = ['heal', 'tidephial', null];
+    R.companion = { level: 3, xp: 4, uses: 3 }; R.stats.fusions = 1; R.stats.marketBuys = 1;
+    for (const id of ['whirl', 'moontide', 'saltwound', 'brineflask', 'brineflask', 'undertow', 'stormchoir', 'floodgate']) R.deck.push({ id, up: id === 'whirl' ? 1 : 0 });
+    R.deck.push({ id: 'shellbreak', up: 1, fused: 'saltward', fusedUp: 1 });
+    openMarket();
+    // stage a legible stall: known wares, the sale on fusion, tonics already sold
+    const offers = G.market.offers;
+    offers[0].inst = { id: 'finallight', up: 1 }; offers[0].name = 'The Final Light+';
+    offers[0].icon = CARDS.finallight.icon; offers[0].hue = CARDS.finallight.hue;
+    offers[0].desc = CARDS.finallight.text + ' Already tempered by the gale.'; offers[0].price = 138;
+    delete offers[0].sale; delete offers[0].was;
+    if (!R.relics.includes('forgeheart')) {
+      offers[1].relicId = 'forgeheart'; offers[1].name = RELICS.forgeheart.name;
+      offers[1].desc = RELICS.forgeheart.desc; offers[1].icon = RELICS.forgeheart.icon; offers[1].hue = RELICS.forgeheart.hue;
+    }
+    offers[1].price = 164; delete offers[1].sale; delete offers[1].was;
+    offers[2].was = 50; offers[2].price = 30; offers[2].sale = true;
+    offers[3].price = 60; delete offers[3].sale; delete offers[3].was;
+    offers[4].sold = true; offers[4].price = 70; delete offers[4].sale; delete offers[4].was;
+    G.market.haggleMsg = '“Storm prices, keeper. One haggle — make it count.”';
+    G.log = ['The Storm Market: Mother Gull, anchored', 'against the gale. Fusion on sale!'];
+    G.mouse = { x: -100, y: -100 };
+  } else if (scene === 'summary') {
+    newRun(0, 1, seed);
+    const R = G.R;
+    R.act = 2; R.floor = 39; R.gold = 286; R.maxHp = 98; R.hp = 58;
+    R.startedAt = Date.now() - 42 * 60 * 1000;
+    for (const id of ['oilskin', 'sirenpearl', 'emberheart', 'moonmirror', 'stormglass', 'barnaclecrown', 'tidecompass', 'forgeheart', 'archetypelens']) {
+      if (!R.relics.includes(id)) R.relics.push(id);
+    }
+    R.potions = ['tidephial', 'heal', 'bondtonic'];
+    R.companion = { level: 4, xp: 5, uses: 7 };
+    for (const id of ['shellbreak', 'stormlamp', 'keeperflame', 'saltward', 'brineflask', 'brineflask', 'undertow', 'stormchoir', 'floodgate', 'companioncall', 'synergyblade', 'sunbeam', 'finallight']) {
+      R.deck.push({ id, up: ['shellbreak', 'saltward', 'undertow'].includes(id) ? 1 : 0 });
+    }
+    R.deck.push({ id: 'anchor', up: 0, fused: 'wardstone', fusedUp: 0 });
+    Object.assign(R.stats, { kills: 61, elites: 5, bosses: 3, combats: 24, cardsPlayed: 214, goldEarned: 1240,
+      dmgDealt: 1486, dmgTaken: 318, surges: 18, fusions: 2, companionUses: 7, marketBuys: 3 });
+    R.stats.cardPlays = { shellbreak: 31, brineflask: 27, undertow: 22, saltward: 19, floodgate: 14, jab: 12, guard: 11 };
+    R.stats.combatLog = [
+      [38, 6], [44, 9], [52, 4], [61, 12], [88, 15, 'elite'], [47, 7], [55, 10], [49, 5], [120, 22, 'boss'],
+      [58, 11], [66, 8], [71, 14], [95, 18, 'elite'], [62, 9], [74, 12], [69, 7], [132, 26, 'boss'],
+      [78, 13], [84, 10], [92, 16, 'elite'], [81, 9], [88, 12], [104, 19, 'elite'], [168, 31, 'boss'],
+    ].map(([dealt, taken, kind], i) => ({ floor: i + 1, dealt, taken, kind: kind || 'combat' }));
+    meta.stars = 4; meta.starsEarned = 19;
+    meta.constellation = { wick: 1, flareheart: 1, firsttide: 1, ebbdraw: 1, purse: 1, bondstar: 1 };
+    endRun(true);
+    G.overInfo.t0 = G.t - 3; // bars fully grown for the still
+    G.mouse = { x: -100, y: -100 };
   } else if (scene === 'menu') {
     G.screen = 'menu';
   }
@@ -3443,5 +3926,7 @@ window.__tidebound = {
   useCompanion, archetypeInfo, archTierTotal, fuseDeckCards, tidePhase, advanceTide,
   chargeBond, gainCompanionXp, companionDef, companionState, cardFx, cardCost, cardName, cardText,
   TIDE_PHASES, COMPANIONS, BOND_MAX, EVENTS,
+  CONSTELLATION, constFx, constellationLit, unlockConstellation,
+  openMarket, buyMarketOffer, haggleMarket, endRun, gainGold, healPlayer,
 };
 requestAnimationFrame(frame);
