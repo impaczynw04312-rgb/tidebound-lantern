@@ -19,7 +19,7 @@
 // (thorns), Regen and Wards. Enemies telegraph intents (attack numbers,
 // multi-hits, buffs, debuffs, block, summons) so each turn is a puzzle of
 // spending oil well. After combat: gold, potions and 1-of-3 card rewards
-// (or skip); elites and treasure grant relics (24, incl. boss relics);
+// (or skip); elites and treasure grant relics (33, incl. boss relics);
 // shops sell cards/relics/potions and card removal; rest sites heal,
 // upgrade a card, or search for gold; eight strange events offer bargains
 // with curses attached; each act ends in a boss fight and a boss-relic
@@ -31,7 +31,18 @@
 // lifetime stats, 18 achievements), map route forecast previewing the
 // best lit path to the boss, deck cost-curve and shop deck-check panels,
 // keyword tooltips with combo preview. 59 cards, 29 relics, 10 potions.
-// Three keepers with distinct starter decks/relics, ascension
+// v3 systems: Tide Phases — combat weather cycling Flood/Slack/Ebb/Storm
+// every turn, bending attack/Block/draw/Surge rules, forecast in the
+// banner; a Companion per keeper (Pip the moth, Ledger the gull, Tick
+// the cog mouse, Vesper the eel) charging Bond as cards are played,
+// unleashed at 6/6 with F/click, levelling up across the run; Card
+// Fusion at the rest-site Forge welding two cards into one fused card
+// with both effects at a discounted cost; a Deck Archetype tracker
+// (Brine Alchemist / Storm Dancer / Bulwark / Ember Court) with tier
+// I-III synergy bonuses that fire in combat; a fourth keeper, Sable
+// Quinn the storm-diver. 67 cards, 33 relics, 12 potions, 20 enemy
+// kinds, 11 events, 22 achievements.
+// Four keepers with distinct starter decks/relics/companions, ascension
 // 0-5, seeded runs, run auto-save and meta-progression in localStorage,
 // win/lose ledgers with score and S/A/B/C rating,
 // particles, floating damage, screen shake and synthesized WebAudio
