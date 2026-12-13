@@ -40,6 +40,21 @@
 // previews the best lit path to the boss, deck cost-curve readouts, and
 // keyword tooltips with combo preview on the selected/hovered card.
 // 59 cards, 29 relics, 10 potions, 18 enemy kinds.
+//
+// v3 systems: Tide Phases — combat weather that cycles Flood / Slack /
+// Ebb / Storm every turn and bends the rules (Flood: your attacks +2 and
+// Brine-rot ticks +2; Slack: Block gains +2; Ebb: draw +1; Storm: ALL
+// attacks hit harder and Lantern Surges strike every enemy), forecast in
+// the combat banner; a Companion for every keeper (Pip the moth, the
+// Chart Gull, the Cog Mouse, Vesper the eel) that charges Bond as you
+// play cards, unleashes a keeper-specific ability at full Bond (click or
+// F), and levels up across the run; Card Fusion at the rest-site Forge —
+// weld two cards into one fused card that keeps both effects at a
+// discounted cost; a Deck Archetype tracker (Brine Alchemist, Storm
+// Dancer, Bulwark, Ember Court) scoring your deck live, with tier I-III
+// synergy bonuses that actually fire in combat; and a fourth keeper,
+// Sable Quinn the storm-diver, plus a content pack: 67 cards, 33 relics,
+// 12 potions, 20 enemy kinds, 11 events, 22 achievements.
 'use strict';
 
 // ---------------------------------------------------------------- utils
@@ -135,23 +150,61 @@ defCard('glassstorm', 'Glass Storm', 3, 'attack', 'rare', 'storm', 275, 'Deal 12
 defCard('stormchoir', 'Storm Choir', 2, 'power', 'rare', 'bell', 262, 'Each turn: apply 2 Brine-rot to ALL and draw 1 extra card.', { power: { poisonAll: 2, draw: 1 } }, { cost: 1 });
 defCard('lanternkeeper', "Lanternkeeper's Oath", 1, 'power', 'uncommon', 'lantern', 44, 'Each turn: gain 3 Block and heal 2 HP.', { power: { block: 3, regen: 2 } }, { power: { block: 5, regen: 3 } });
 defCard('riptidequeen', 'Riptide Queen', 2, 'attack', 'rare', 'crown', 200, 'Deal 3 damage 3 times. Plus Brine-rot each hit.', { dmg: 3, hits: 3, dmgPerPoison: 1 }, { dmg: 5 });
+// v3 cards: tide-shifting, companion Bond, archetype payoffs
+defCard('floodgate', 'Floodgate Slam', 2, 'attack', 'uncommon', 'wave', 198, 'Deal 10 damage. Advance the Tide Phase.', { dmg: 10, tide: 1 }, { dmg: 14 });
+defCard('slackwater', 'Slackwater Veil', 1, 'skill', 'common', 'fog', 175, 'Gain 8 Block. Advance the Tide Phase. Draw 1.', { block: 8, tide: 1, draw: 1 }, { block: 12 });
+defCard('companioncall', "Companion's Call", 0, 'skill', 'uncommon', 'feather', 95, 'Gain 3 Companion Bond. Draw 1. Exhaust.', { bond: 3, draw: 1, exhaust: 1 }, { bond: 4 });
+defCard('synergyblade', 'Synergy Blade', 1, 'attack', 'rare', 'sword', 320, 'Deal 6 damage, +3 per Archetype tier you hold.', { dmg: 6, dmgPerTier: 3 }, { dmg: 9 });
+defCard('eelstrike', 'Eel Strike', 1, 'attack', 'common', 'storm', 160, 'Deal 5 damage. Gain 2 Companion Bond.', { dmg: 5, bond: 2 }, { dmg: 8 });
+defCard('stormdiver', "Storm-Diver's Plunge", 2, 'attack', 'rare', 'anchor', 235, 'Deal 9 damage to ALL enemies. Advance the Tide.', { dmg: 9, aoe: 1, tide: 1 }, { dmg: 13 });
+defCard('bondward', 'Bondward Charm', 1, 'skill', 'common', 'heart', 330, 'Gain 7 Block and 2 Companion Bond.', { block: 7, bond: 2 }, { block: 11 });
+defCard('archetypeheart', 'Heart of the Archetype', 2, 'power', 'rare', 'crown', 300, 'Each turn: gain 2 Block and 1 Bond per Archetype tier.', { power: { block: 2, bond: 1 } }, { cost: 1 });
 // curses / status
 defCard('waterlogged', 'Waterlogged', 0, 'curse', 'curse', 'drop', 210, 'Unplayable. The pages stick together.', { unplayable: 1 });
 defCard('cracked', 'Cracked Lens', 0, 'curse', 'curse', 'lens', 270, 'Unplayable. At end of turn, lose 1 HP if in hand.', { unplayable: 1, endHandSelf: 1 });
 defCard('silt', 'Silt', 0, 'status', 'status', 'silt', 35, 'Unplayable. Exhausts at end of turn.', { unplayable: 1, ethereal: 1 });
 const REWARD_POOL = Object.values(CARDS).filter(c => ['common', 'uncommon', 'rare'].includes(c.rarity));
-function cardFx(inst) {
-  const base = CARDS[inst.id];
-  if (!inst.up) return base.fx;
+function singleFx(id, up) {
+  const base = CARDS[id];
+  if (!up) return base.fx;
   const fx = { ...base.fx, ...base.up };
   if (base.up.power) fx.power = { ...(base.fx.power || {}), ...base.up.power };
   return fx;
 }
-function cardCost(inst) { const b = CARDS[inst.id]; return inst.up && b.up.cost !== undefined ? b.up.cost : b.cost; }
-function cardName(inst) { return CARDS[inst.id].name + (inst.up ? '+' : ''); }
+// A fused card (Forge fusion) keeps BOTH cards' effects: numeric effects
+// add, hits take the higher, AoE if either half splashes, powers merge.
+function cardFx(inst) {
+  if (!inst.fused) return singleFx(inst.id, inst.up);
+  const a = singleFx(inst.id, inst.up), b = singleFx(inst.fused, inst.fusedUp);
+  const fx = {};
+  for (const src of [a, b]) for (const [k, v] of Object.entries(src)) {
+    if (k === 'power') { fx.power = fx.power || {}; for (const [pk, pv] of Object.entries(v)) fx.power[pk] = (fx.power[pk] || 0) + pv; }
+    else if (k === 'hits') fx.hits = Math.max(fx.hits || 1, v);
+    else if (typeof v === 'number') fx[k] = (fx[k] || 0) + v;
+    else fx[k] = v;
+  }
+  if (fx.hits === 1) delete fx.hits;
+  return fx;
+}
+function cardCost(inst) {
+  const one = (id, up) => { const b = CARDS[id]; return up && b.up.cost !== undefined ? b.up.cost : b.cost; };
+  if (!inst.fused) return one(inst.id, inst.up);
+  return clamp(one(inst.id, inst.up) + one(inst.fused, inst.fusedUp) - 1, 0, 3); // fusion discount
+}
+function cardName(inst) {
+  if (!inst.fused) return CARDS[inst.id].name + (inst.up ? '+' : '');
+  return CARDS[inst.id].name + (inst.up ? '+' : '') + ' + ' + CARDS[inst.fused].name + (inst.fusedUp ? '+' : '');
+}
+function cardTarget(inst) {
+  const fx = cardFx(inst);
+  if (fx.aoe) return 'none';
+  if (CARDS[inst.id].target === 'enemy') return 'enemy';
+  if (inst.fused && CARDS[inst.fused].target === 'enemy') return 'enemy';
+  return 'none';
+}
 function cardText(inst) {
   const b = CARDS[inst.id], fx = cardFx(inst);
-  if (!inst.up) return b.text;
+  if (!inst.up && !inst.fused) return b.text;
   // upgraded text: regenerate from fx where numbers changed, else mark +
   const parts = [];
   if (fx.dmg) parts.push(`Deal ${fx.dmg} damage${fx.hits ? ' ' + fx.hits + ' times' : ''}${fx.aoe ? ' to ALL enemies' : ''}.`);
@@ -167,6 +220,10 @@ function cardText(inst) {
   if (fx.gold) parts.push(`Gain ${fx.gold} Gold.`);
   if (fx.self) parts.push(`Lose ${fx.self} HP.`);
   if (fx.ward) parts.push(`Gain ${fx.ward} Ward.`);
+  if (fx.dex) parts.push(`Gain ${fx.dex} Steady.`);
+  if (fx.tide) parts.push('Advance the Tide Phase.');
+  if (fx.bond) parts.push(`Gain ${fx.bond} Companion Bond.`);
+  if (fx.dmgPerTier) parts.push(`+${fx.dmgPerTier} damage per Archetype tier.`);
   if (fx.power) {
     const p = fx.power;
     if (p.str) parts.push(`Gain ${p.str} Flare.`);
@@ -177,6 +234,7 @@ function cardText(inst) {
     if (p.regen) parts.push(`Heal ${p.regen} HP each turn.`);
     if (p.block) parts.push(`Gain ${p.block} Block each turn.`);
     if (p.poisonAll) parts.push(`Apply ${p.poisonAll} Brine-rot to ALL each turn.`);
+    if (p.bond) parts.push(`Gain ${p.bond} Companion Bond each turn per Archetype tier.`);
   }
   if (fx.exhaust) parts.push('Exhaust.');
   return parts.join(' ') || b.text;
@@ -186,13 +244,37 @@ function cardText(inst) {
 const KEEPERS = [
   { id: 'mara', name: 'Mara Vane', title: 'Keeper of the Saltglass Stair', hp: 78, hue: 42, relic: 'brasskey',
     blurb: 'Balanced and stubborn. Lantern swings dim the gloom; her brass key opens every first door a little wider.',
+    companion: 'pip',
     deck: ['jab', 'jab', 'jab', 'jab', 'guard', 'guard', 'guard', 'guard', 'swing', 'saltward'] },
   { id: 'finn', name: 'Finn Okafor', title: 'Tide-cartographer', hp: 70, hue: 150, relic: 'chartcase',
     blurb: 'Charts shoals no one else can see. Draws deep, poisons the brine, and trusts the map more than the lamp.',
+    companion: 'gull',
     deck: ['jab', 'jab', 'jab', 'guard', 'guard', 'guard', 'brine', 'brine', 'chart', 'chart'] },
   { id: 'wren', name: 'Wren Halloway', title: 'Clockwork lamplighter', hp: 84, hue: 265, relic: 'flywheel',
     blurb: 'Winds the tower clock by hand. Slow, armoured, and very hard to put out once the flywheel is spinning.',
+    companion: 'mouse',
     deck: ['jab', 'jab', 'jab', 'guard', 'guard', 'guard', 'guard', 'guard', 'swing', 'barnacles'] },
+  { id: 'sable', name: 'Sable Quinn', title: 'Storm-diver of the Crown', hp: 74, hue: 320, relic: 'divingbell',
+    blurb: 'Dives the flooded shafts for drowned bells. Rides the tide phases, strikes with her eel Vesper, and never waits for calm water.',
+    companion: 'vesper',
+    deck: ['jab', 'jab', 'jab', 'guard', 'guard', 'guard', 'eelstrike', 'slackwater', 'swing', 'bondward'] },
+];
+// Companions: one per keeper. Bond charges as you play cards (6 = ready);
+// unleashing is free (click the panel or press F). They level up as you
+// win combats, and their ability grows with the level.
+const COMPANIONS = {
+  pip:    { name: 'Pip',    species: 'Lantern Moth', icon: 'moth',    hue: 42,  ability: 'Ember Dive: damage + Brine-rot to ALL' },
+  gull:   { name: 'Ledger', species: 'Chart Gull',   icon: 'feather', hue: 200, ability: 'Gull’s Errand: draw 2, +1 Energy, heal' },
+  mouse:  { name: 'Tick',   species: 'Cog Mouse',    icon: 'gear',    hue: 265, ability: 'Clockwork Aegis: big Block, Barnacles, Ward' },
+  vesper: { name: 'Vesper', species: 'Storm Eel',    icon: 'storm',   hue: 320, ability: 'Vesper’s Strike: huge hit on the weakest foe' },
+};
+const BOND_MAX = 6;
+// Tide Phases: combat weather cycling every turn, bending the rules.
+const TIDE_PHASES = [
+  { id: 'flood', label: 'FLOOD', icon: 'wave',  color: '#6fd3e7', desc: 'your attacks +2 · Brine-rot ticks +2' },
+  { id: 'slack', label: 'SLACK', icon: 'moon',  color: '#a8ffc9', desc: 'Block gains +2 · calm water' },
+  { id: 'ebb',   label: 'EBB',   icon: 'wind',  color: '#ffe9a8', desc: 'draw +1 card this turn' },
+  { id: 'storm', label: 'STORM', icon: 'storm', color: '#ffb3d9', desc: 'ALL attacks +2/+3 · Surges strike ALL' },
 ];
 
 // ---------------------------------------------------------------- relics
@@ -220,6 +302,10 @@ defRelic('tidecompass', 'Tide Compass', 'compass', 185, 'Draw 1 extra card and s
 defRelic('embercrown', 'Ember Crown', 'crown', 18, 'Start each combat with 1 Flare. Heal 4 HP after combat.', { startStr: 1, healAfter: 4 });
 defRelic('saltheart', 'Salt Heart', 'heart', 160, '+10 Max HP. Start each combat with 1 Ward.', { maxHp: 10, startWard: 1 });
 defRelic('stormkey', 'Storm Key', 'key', 255, 'Gain 1 Energy on turn 1. Start with 1 Steady.', { energyFirst: 1, startDex: 1 });
+defRelic('divingbell', 'Diving Bell', 'bell', 320, 'Start each combat with 2 Companion Bond and 4 Block.', { bondStart: 2, startBlock: 4 });
+defRelic('tidechart', 'Tide Chart', 'map', 190, 'Flood and Storm phases: your attacks deal +1 more.', { tideDmg: 1 });
+defRelic('forgeheart', 'Forge Heart', 'flame', 18, 'Card Fusion at the Forge is free (normally 30 Gold).', { freeFusion: 1 });
+defRelic('archetypelens', 'Archetype Lens', 'lens', 300, 'Archetype tiers unlock 1 point sooner. Start combat with 1 Bond.', { archLens: 1, bondStart: 1 });
 // boss relics
 defRelic('greatlens', 'The Great Lens', 'lens', 45, 'Gain 1 Energy every turn. Rest sites no longer heal.', { energyTurn: 1, noRestHeal: 1, boss: 1 });
 defRelic('leviathanheart', 'Leviathan Heart', 'heart', 350, '+24 Max HP. Heal 24 now.', { maxHp: 24, boss: 1 });
@@ -244,6 +330,8 @@ defPotion('flash', 'Flash Powder', 'sun', 50, 'Deal 14 damage to ALL enemies.', 
 defPotion('dimming', 'Dimming Salts', 'moon', 280, 'Apply 2 Dimmed and 2 Exposed to ALL enemies.', { weakAll: 2, vulnAll: 2 });
 defPotion('wardtonic', 'Ward Tonic', 'shield', 285, 'Gain 2 Wards and 8 Block.', { ward: 2, block: 8 });
 defPotion('surge', 'Surge Phial', 'storm', 200, 'Gain 1 Energy and draw 2 cards.', { energy: 1, draw: 2 });
+defPotion('tidephial', 'Tide Phial', 'wave', 195, 'Advance the Tide Phase. Gain 3 Companion Bond.', { tide: 1, bond: 3 });
+defPotion('bondtonic', 'Bond Tonic', 'heart', 330, 'Fill Companion Bond. Gain 8 Block.', { bond: 6, block: 8 });
 
 // ---------------------------------------------------------------- enemies
 // moves: {k:'atk',dmg,hits} {k:'buff',str,block} {k:'debuff',weak,vuln,frail,silt}
@@ -276,6 +364,10 @@ defEnemy('widowspawn', 'Widow Spawn', 'spider', [24, 30], 285, 0.9, [
   { k: 'atk', dmg: 7, w: 3 }, { k: 'debuff', weak: 2, w: 1 }, { k: 'atk', dmg: 4, hits: 2, w: 2 }], 'The veil has children.');
 defEnemy('rustknight', 'Rust Knight', 'knight', [52, 62], 24, 1.15, [
   { k: 'atk', dmg: 12, w: 3 }, { k: 'block', block: 14, w: 2 }, { k: 'buff', str: 3, w: 1 }], 'Still guarding a drowned gate.');
+defEnemy('lanternwraith', 'Lantern Wraith', 'wraith', [32, 40], 320, 1.05, [
+  { k: 'atk', dmg: 9, w: 3 }, { k: 'debuff', weak: 1, vuln: 1, w: 2 }, { k: 'buff', str: 2, block: 6, w: 1 }], 'It carries a lamp with no flame.');
+defEnemy('stormdiver', 'Drowned Storm-Diver', 'knight', [46, 56], 235, 1.1, [
+  { k: 'atk', dmg: 6, hits: 2, w: 2 }, { k: 'atk', dmg: 13, w: 2 }, { k: 'block', block: 12, str: 1, w: 1 }], 'Still diving. Still not surfacing.');
 // elites
 defEnemy('tidehag', 'The Tide Hag', 'hag', [82, 92], 150, 1.25, [
   { k: 'atk', dmg: 11, w: 3 }, { k: 'debuff', weak: 2, frail: 1, w: 2 }, { k: 'buff', str: 3, w: 1 }, { k: 'atk', dmg: 6, hits: 3, w: 2 }], 'She collects keepers\' names.');
@@ -296,11 +388,11 @@ const ACTS = [
     pool: ['gloomcrab', 'siltgull', 'lampmoth', 'kelpwraith', 'jelly'],
     hard: ['barnaclebrute', 'drownedbell', 'eelhound'], elites: ['tidehag', 'bellkeeper'] },
   { name: 'Act II · The Drowned Gallery', short: 'Drowned Gallery', hue: 230, boss: 'boss2',
-    pool: ['kelpwraith', 'angler', 'jelly', 'eelhound', 'widowspawn', 'squid'],
+    pool: ['kelpwraith', 'angler', 'jelly', 'eelhound', 'widowspawn', 'squid', 'lanternwraith'],
     hard: ['barnaclebrute', 'drownedbell', 'rustknight'], elites: ['glassleviathan', 'tidehag'] },
   { name: 'Act III · The Storm Crown', short: 'Storm Crown', hue: 270, boss: 'boss3',
-    pool: ['angler', 'squid', 'widowspawn', 'rustknight', 'kelpwraith'],
-    hard: ['barnaclebrute', 'rustknight', 'drownedbell'], elites: ['bellkeeper', 'glassleviathan'] },
+    pool: ['angler', 'squid', 'widowspawn', 'rustknight', 'kelpwraith', 'lanternwraith'],
+    hard: ['barnaclebrute', 'rustknight', 'drownedbell', 'stormdiver'], elites: ['bellkeeper', 'glassleviathan'] },
 ];
 
 // ---------------------------------------------------------------- events
@@ -353,6 +445,24 @@ const EVENTS = [
       { label: 'Drink the tea', sub: 'Heal 20 HP. Gain a Curse: Cracked Lens', fx: { heal: 20, curse: 'cracked' } },
       { label: 'Trade stories', sub: 'Gain a random relic. Lose 40 Gold', fx: { relic: 1, goldCost: 40 } },
       { label: 'Decline, politely', sub: 'Upgrade a random card', fx: { upgradeRandom: 1 } } ] },
+  { id: 'fusionist', icon: 'flame', hue: 18, title: 'The Fusionist’s Barge',
+    body: 'A smith with soot-black arms floats a forge on a raft. "Two cards," she says. "One weld. The seam holds better than either page."',
+    choices: [
+      { label: 'Let her weld (free)', sub: 'Fuse 2 random cards into one fused card', fx: { fuseRandom: 1 } },
+      { label: 'Buy her best work (60 Gold)', sub: 'Add a random rare card, already tempered', fx: { goldCost: 60, cardRarity: 'rare', temperGift: 1 } },
+      { label: 'Watch the sparks', sub: 'Your companion gains 2 XP', fx: { companionXp: 2 } } ] },
+  { id: 'tidepool', icon: 'wave', hue: 190, title: 'The Listening Tidepool',
+    body: 'The pool shows four weathers at once: flood, slack, ebb, storm, chasing each other in a ring. Your companion leans in, fascinated.',
+    choices: [
+      { label: 'Teach your companion the ring', sub: 'Companion gains 3 XP', fx: { companionXp: 3 } },
+      { label: 'Drink the storm-water', sub: '+5 Max HP. Gain a Curse: Cracked Lens', fx: { maxHp: 5, curse: 'cracked' } },
+      { label: 'Chart the phases', sub: 'Add a Floodgate Slam to your deck', fx: { cardId: 'floodgate' } } ] },
+  { id: 'archetype', icon: 'crown', hue: 300, title: 'The Four Statues',
+    body: 'Brine, Storm, Bulwark, Ember — four keeper-statues, each holding a different lamp. One of them is already looking at your deck.',
+    choices: [
+      { label: 'Kneel to your archetype', sub: 'Upgrade a random card. Companion gains 1 XP', fx: { upgradeRandom: 1, companionXp: 1 } },
+      { label: 'Steal a statue’s lamp (lose 7 HP)', sub: 'Gain a random relic', fx: { self: 7, relic: 1 } },
+      { label: 'Leave offerings (30 Gold)', sub: 'Heal 18 HP', fx: { goldCost: 30, heal: 18 } } ] },
 ];
 
 const ACHIEVEMENTS = [
@@ -374,6 +484,10 @@ const ACHIEVEMENTS = [
   ['modifier', 'Marked Prey', 'Defeat an elite with a modifier'],
   ['phase', 'Storm Breaker', 'Push a boss into its final phase'],
   ['ledger', 'Full Ledger', 'Finish 5 runs'],
+  ['fusion', 'Welded Light', 'Fuse two cards at a Forge'],
+  ['companion', 'Best Friends', 'Unleash your companion at full Bond'],
+  ['tidephase', 'Storm Rider', 'Trigger a Lantern Surge during STORM'],
+  ['archetype', 'True Archetype', 'Reach Archetype tier III'],
 ];
 // Elite modifiers: rolled per elite fight, shown on the name plate, real effects.
 const ELITE_MODIFIERS = [
@@ -390,6 +504,8 @@ const KEYWORDS = [
   ['Frail', 'Block gains are 25% weaker'], ['Barnacles', 'thorns: attackers take damage'],
   ['Ward', 'negates the next debuff'], ['Exhaust', 'removed for this combat'],
   ['Block', 'absorbs damage, melts next turn'], ['Energy', 'lamp oil: refills each turn'],
+  ['Bond', 'companion charge: 6 unleashes their ability'], ['Tide', 'phase cycles Flood/Slack/Ebb/Storm'],
+  ['Fused', 'two cards welded: both effects, -1 cost'], ['Archetype', 'deck synergy tiers I-III'],
 ];
 function dailySeed() { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
 const NODE_TYPES = {
@@ -501,7 +617,8 @@ function newRun(keeperIdx, asc, seed, daily) {
     relics: [], potions: [null, null, null],
     act: 0, floor: 0, map: null, current: null, visited: [],
     daily: !!daily,
-    stats: { kills: 0, elites: 0, bosses: 0, combats: 0, cardsPlayed: 0, goldEarned: 0, dmgDealt: 0, dmgTaken: 0, rooms: 0, time: 0, surges: 0 },
+    companion: { level: 1, xp: 0, uses: 0 },
+    stats: { kills: 0, elites: 0, bosses: 0, combats: 0, cardsPlayed: 0, goldEarned: 0, dmgDealt: 0, dmgTaken: 0, rooms: 0, time: 0, surges: 0, fusions: 0, companionUses: 0 },
     startedAt: Date.now(),
   };
   if (asc >= 2) { R.hp -= 8; }
@@ -571,6 +688,103 @@ function healPlayer(n) {
   R.hp = clamp(R.hp + n, 0, R.maxHp);
   return R.hp - before;
 }
+// ---- v3: companions, tide phases, archetypes, fusion ----
+function companionDef() { return COMPANIONS[KEEPERS[G.R.keeper].companion]; }
+function companionState() {
+  if (!G.R.companion) G.R.companion = { level: 1, xp: 0, uses: 0 };
+  return G.R.companion;
+}
+function gainCompanionXp(n) {
+  const c = companionState(), def = companionDef();
+  if (c.level >= 5) return;
+  c.xp += n;
+  while (c.level < 5 && c.xp >= c.level * 3) {
+    c.xp -= c.level * 3; c.level++;
+    healPlayer(5);
+    logMsg(`${def.name} the ${def.species} grows bolder — level ${c.level}! (+5 HP)`);
+    toast(`${def.name} · Level ${c.level}`, def.ability);
+    sfx('power');
+  }
+}
+function chargeBond(n) {
+  const C = G.C; if (!C) return;
+  const before = C.bond;
+  C.bond = clamp(C.bond + n, 0, BOND_MAX);
+  if (C.bond >= BOND_MAX && before < BOND_MAX) {
+    floater(375, 380, companionDef().name + ' is READY! [F]', '#ffe066', 19);
+    sfx('relic');
+  }
+}
+function useCompanion() {
+  const C = G.C, R = G.R;
+  if (!C || C.over || G.busy || G.screen !== 'combat' || C.bond < BOND_MAX) return false;
+  const def = companionDef(), lvl = companionState().level, kind = KEEPERS[R.keeper].companion;
+  C.bond = 0; companionState().uses++; R.stats.companionUses = (R.stats.companionUses || 0) + 1;
+  unlockAch('companion');
+  logMsg(`${def.name} unleashes: ${def.ability} (Lv ${lvl}).`);
+  floater(375, 372, def.name.toUpperCase() + '!', '#ffe066', 24);
+  burst(375, 420, `hsl(${def.hue} 90% 70%)`, 36); sfx('power');
+  if (kind === 'pip') {
+    for (const e of [...aliveEnemies()]) { applyStatus(e, 'poison', 2 + lvl); damageEnemy(e, 5 + 3 * lvl, { trueDmg: true }); }
+  } else if (kind === 'gull') {
+    C.energy += 1; drawCards(2); const h = healPlayer(3 + 2 * lvl);
+    floater(212, 210, '+' + h + ' HP · +1 Energy', '#7fe8a8', 18);
+  } else if (kind === 'mouse') {
+    gainBlock(8 + 4 * lvl); C.st.thorns += 2; C.st.ward += 1;
+    floater(212, 180, 'Aegis! +Barnacles +Ward', '#9fd8ff', 18);
+  } else { // vesper
+    const foes = aliveEnemies().slice().sort((a, b) => a.hp - b.hp);
+    if (foes[0]) { damageEnemy(foes[0], 10 + 4 * lvl, { trueDmg: true }); }
+    for (const e of aliveEnemies()) applyStatus(e, 'vuln', 1);
+  }
+  if (!aliveEnemies().length && !C.over) winCombat();
+  return true;
+}
+function tidePhase() { return TIDE_PHASES[(G.C ? G.C.tide : 0) % 4]; }
+function advanceTide(n) {
+  const C = G.C; if (!C) return;
+  C.tideShift += n; C.tide = ((C.tide + n) % 4 + 4) % 4;
+  const ph = tidePhase();
+  floater(640, 158, 'TIDE → ' + ph.label + ' · ' + ph.desc, ph.color, 18);
+  logMsg(`Tide shifts to ${ph.label}: ${ph.desc}.`);
+  sfx('draw');
+}
+// Deck Archetype tracker: scores the deck live; tiers I/II/III at 4/7/10
+// points grant real combat bonuses (applied in startCombat).
+function archetypeInfo(deck) {
+  const lens = G.R && hasRelic('archetypelens') ? 1 : 0;
+  const scores = { brine: 0, storm: 0, bulwark: 0, ember: 0 };
+  for (const inst of deck || []) {
+    const fx = cardFx(inst);
+    scores.brine += (fx.poison || 0) * 0.8 + (fx.dmgPerPoison ? 2.5 : 0) + ((fx.power && fx.power.poisonAll) || 0) * 2;
+    scores.storm += (cardCost(inst) <= 1 && !fx.unplayable ? 0.35 : 0) + (fx.draw || 0) * 0.4 + (fx.energy || 0) * 0.8 + (fx.tide ? 0.6 : 0) + (fx.bond ? 0.4 : 0);
+    scores.bulwark += (fx.block || 0) * 0.22 + (fx.ward || 0) * 1.2 + ((fx.power && fx.power.thorns) || 0) * 0.8 + ((fx.power && fx.power.block) || 0) * 0.8;
+    scores.ember += (fx.str || 0) * 1.6 + ((fx.power && fx.power.str) || 0) * 1.6 + (fx.heal || 0) * 0.15 + ((fx.dmg || 0) >= 14 ? 0.8 : 0);
+  }
+  const defs = [
+    ['brine', 'Brine Alchemist', 'flask', '#8fe388', 'enemies start with Brine-rot'],
+    ['storm', 'Storm Dancer', 'storm', '#6fd3e7', 'start with Bond, Surges block more'],
+    ['bulwark', 'Bulwark', 'shield', '#9fd8ff', 'start combat with Block'],
+    ['ember', 'Ember Court', 'flame', '#ffb35c', 'start combat with Flare'],
+  ];
+  return defs.map(([id, label, icon, color, bonus]) => {
+    const score = Math.round(scores[id] * 10) / 10;
+    const tier = [4, 7, 10].filter(t => score >= t - lens).length;
+    const next = tier >= 3 ? null : Math.max(0, Math.ceil(([4, 7, 10][tier] - lens - score) * 10) / 10);
+    return { id, label, icon, color, bonus, score, tier, next };
+  }).sort((a, b) => b.score - a.score);
+}
+function archTierTotal(deck) { return archetypeInfo(deck).reduce((a, x) => a + x.tier, 0); }
+function fuseDeckCards(i, j) {
+  const R = G.R, a = R.deck[i], b = R.deck[j];
+  if (!a || !b || i === j) return null;
+  const fused = { id: a.id, up: a.up, fused: b.id, fusedUp: b.up };
+  R.deck[i] = fused; R.deck.splice(j, 1);
+  R.stats.fusions = (R.stats.fusions || 0) + 1;
+  unlockAch('fusion');
+  logMsg(`Fused ${cardName(fused)} — both effects, cost ${cardCost(fused)}.`);
+  return fused;
+}
 function saveRun() {
   if (!G.R || SHOT) return;
   try {
@@ -584,6 +798,7 @@ function loadRun() {
   try {
     const R = JSON.parse(localStorage.getItem('tidebound-run') || 'null');
     if (!R || !R.map) return false;
+    if (!R.companion) R.companion = { level: 1, xp: 0, uses: 0 };
     G.R = R; G.C = null; G.screen = 'map'; G.log = ['The climb resumes where you left it.'];
     return true;
   } catch { return false; }
@@ -702,7 +917,7 @@ function intentText(e) {
   }
 }
 function enemyAtkDmg(e) {
-  let d = e.intent.dmg + e.st.str;
+  let d = e.intent.dmg + e.st.str + (G.C && tidePhase().id === 'storm' ? 2 : 0);
   if (e.st.weak > 0) d = Math.floor(d * 0.75);
   return Math.max(0, d);
 }
@@ -716,11 +931,26 @@ function startCombat(node) {
     hand: [], discard: [], exhaust: [],
     energy: 3, maxEnergy: 3 + relicFxSum('energyTurn'),
     turn: 0, block: 0, cardsThisTurn: 0, hpAtStart: R.hp, combo: 0, surges: 0, modifier: null,
+    tideBase: ((R.act + (node.row || 0)) % 4 + 4) % 4, tideShift: 0, tide: 0,
+    bond: clamp(relicFxSum('bondStart'), 0, BOND_MAX), arch: archetypeInfo(R.deck), archBlock: 0, surgeBlock: 0,
     st: { poison: 0, weak: 0, vuln: 0, str: 0, dex: 0, frail: 0, thorns: 0, regen: 0, ward: 0 },
-    powers: { energy: 0, draw: 0, block: 0, poisonAll: 0 },
+    powers: { energy: 0, draw: 0, block: 0, poisonAll: 0, bond: 0 },
     over: false,
   };
   const C = G.C;
+  C.tide = C.tideBase;
+  // archetype synergy bonuses fire for real
+  for (const a of C.arch) {
+    if (!a.tier) continue;
+    if (a.tier >= 3) unlockAch('archetype');
+    if (a.id === 'brine') for (const e of C.enemies) e.st.poison += 2 * a.tier;
+    if (a.id === 'bulwark') C.archBlock += 4 * a.tier;
+    if (a.id === 'ember') C.st.str += a.tier;
+    if (a.id === 'storm') { C.bond = clamp(C.bond + a.tier, 0, BOND_MAX); C.surgeBlock += 2 * a.tier; }
+  }
+  const dom = C.arch[0];
+  if (dom && dom.tier) logMsg(`Archetype: ${dom.label} ${'I'.repeat(dom.tier)} — ${dom.bonus}.`);
+  logMsg(`${companionDef().name} the ${companionDef().species} (Lv ${companionState().level}) rides along. Bond ${C.bond}/${BOND_MAX}.`);
   C.st.str += relicFxSum('startStr');
   C.st.dex += relicFxSum('startDex');
   C.st.thorns += relicFxSum('startThorns');
@@ -774,24 +1004,27 @@ function drawCards(n) {
 function startPlayerTurn(first) {
   const C = G.C, R = G.R;
   C.turn++;
+  C.tide = ((C.tideBase + C.turn - 1 + C.tideShift) % 4 + 4) % 4;
+  const ph = tidePhase();
   C.block = 0;
   C.energy = C.maxEnergy + C.powers.energy + (first ? relicFxSum('energyFirst') : 0);
   C.cardsThisTurn = 0; C.combo = 0;
   if (first) {
-    C.block += relicFxSum('startBlock');
+    C.block += relicFxSum('startBlock') + (C.archBlock || 0);
     const pa = relicFxSum('startPoisonAll');
     if (pa) for (const e of C.enemies) applyStatus(e, 'poison', pa);
   }
   if (C.st.regen > 0) { const h = healPlayer(C.st.regen); if (h) floater(205, 210, '+' + h, '#7fe8a8'); }
   if (C.powers.block) gainBlock(C.powers.block, true);
+  if (C.powers.bond) chargeBond(C.powers.bond * Math.max(1, archTierTotal(R.deck)));
   if (C.powers.poisonAll) for (const e of C.enemies) if (!e.dead) applyStatus(e, 'poison', C.powers.poisonAll);
   if (C.st.poison > 0) { damagePlayer(C.st.poison, null, true); C.st.poison--; if (checkPlayerDeath()) return; }
-  drawCards(5 + C.powers.draw + relicFxSum('drawTurn') + (first ? relicFxSum('drawFirst') : 0));
-  logMsg(`— Turn ${C.turn}: ${C.energy} Energy, hand of ${C.hand.length}.`);
+  drawCards(5 + C.powers.draw + relicFxSum('drawTurn') + (first ? relicFxSum('drawFirst') : 0) + (ph.id === 'ebb' ? 1 : 0));
+  logMsg(`— Turn ${C.turn} · TIDE ${ph.label} (${ph.desc}): ${C.energy} Energy, hand of ${C.hand.length}.`);
 }
 function gainBlock(n, silent) {
   const C = G.C;
-  let amt = n + C.st.dex;
+  let amt = n + C.st.dex + (n > 0 && tidePhase().id === 'slack' ? 2 : 0);
   if (C.st.frail > 0) amt = Math.floor(amt * 0.75);
   amt = Math.max(0, amt);
   C.block += amt;
@@ -890,7 +1123,7 @@ function playCard(handIdx, targetEnemy) {
   const def = CARDS[inst.id], fx = cardFx(inst), cost = cardCost(inst);
   if (fx.unplayable) { sfx('error'); logMsg(`${def.name} is unplayable.`); return false; }
   if (cost > C.energy) { sfx('error'); logMsg('Not enough Energy.'); floater(120, 470, 'Not enough Energy!', '#ff9d9d', 18); return false; }
-  const needsTarget = def.target === 'enemy' && !fx.aoe;
+  const needsTarget = cardTarget(inst) === 'enemy';
   let target = targetEnemy;
   if (needsTarget) {
     if (!target || target.dead) target = aliveEnemies()[0];
@@ -916,6 +1149,7 @@ function playCard(handIdx, targetEnemy) {
     if (p.draw) C.powers.draw += p.draw;
     if (p.block) C.powers.block += p.block;
     if (p.poisonAll) C.powers.poisonAll += p.poisonAll;
+    if (p.bond) C.powers.bond += p.bond;
     floater(205, 160, def.name + '!', '#ffe9a8', 20);
     sfx('power');
   }
@@ -938,11 +1172,18 @@ function playCard(handIdx, targetEnemy) {
       for (let h = 0; h < hits; h++) {
         if (t.dead) break;
         let base = fx.dmg + C.st.str;
+        const phId = tidePhase().id;
+        if (phId === 'flood') base += 2 + relicFxSum('tideDmg');
+        if (phId === 'storm') base += 3 + relicFxSum('tideDmg');
+        if (fx.dmgPerTier) base += fx.dmgPerTier * archTierTotal(R.deck);
         if (fx.dmgPerPoison) base += t.st.poison;
         damageEnemy(t, base);
       }
     }
   }
+  if (fx.tide) advanceTide(fx.tide);
+  if (fx.bond) chargeBond(fx.bond);
+  chargeBond(1); // every card played feeds the companion
   if (fx.draw) drawCards(fx.draw);
   // destination pile
   if (def.type === 'power') { /* powers leave play */ }
@@ -951,9 +1192,15 @@ function playCard(handIdx, targetEnemy) {
   C.combo = C.cardsThisTurn % 3;
   if (C.cardsThisTurn % 3 === 0 && aliveEnemies().length) {
     C.surges++; R.stats.surges = (R.stats.surges || 0) + 1;
-    C.energy += 1; gainBlock(4, true); drawCards(1);
-    floater(640, 430, '✦ LANTERN SURGE! +1 Energy · draw 1 · +4 Block', '#ffe066', 21);
-    logMsg('Tide Combo x3 — Lantern Surge! +1 Energy, draw 1, +4 Block.');
+    C.energy += 1; gainBlock(4 + (C.surgeBlock || 0), true); drawCards(1); chargeBond(1);
+    floater(640, 430, '✦ LANTERN SURGE! +1 Energy · draw 1 · +' + (4 + (C.surgeBlock || 0)) + ' Block', '#ffe066', 21);
+    logMsg('Tide Combo x3 — Lantern Surge! +1 Energy, draw 1, +' + (4 + (C.surgeBlock || 0)) + ' Block.');
+    if (tidePhase().id === 'storm') {
+      unlockAch('tidephase');
+      floater(640, 398, 'STORM SURGE strikes ALL for 5!', '#ffb3d9', 20);
+      logMsg('STORM phase: the Surge strikes every enemy for 5.');
+      for (const e of [...aliveEnemies()]) damageEnemy(e, 5, { trueDmg: true });
+    }
     burst(640, 430, '#ffe066', 40); sfx('power'); unlockAch('surge');
   }
   if (checkPlayerDeath()) return true;
@@ -999,7 +1246,7 @@ function enemyAct(e) {
   const C = G.C, m = e.intent;
   // poison ticks at start of enemy turn
   if (e.st.poison > 0) {
-    const p = e.st.poison;
+    const p = e.st.poison + (tidePhase().id === 'flood' ? 2 : 0);
     e.hp -= p; e.flash = 1;
     floater(e.x, e.y - 120, '-' + p + ' Brine-rot', '#8fe388', 18);
     sfx('poison');
@@ -1090,6 +1337,7 @@ function winCombat() {
     if (R.act === 0) unlockAch('act1');
     if (R.act === 1) unlockAch('act2');
   }
+  gainCompanionXp(isElite || isBoss ? 2 : 1);
   const healAfter = relicFxSum('healAfter');
   if (healAfter) healPlayer(healAfter);
   let gold = isBoss ? r.range(90, 120) : isElite ? r.range(55, 80) : r.range(14, 28) + R.act * 6;
@@ -1241,7 +1489,17 @@ function applyEventFx(fx) {
   }
   if (fx.cardType || fx.cardRarity) {
     const pool = REWARD_POOL.filter(c => fx.cardType ? c.type === fx.cardType : c.rarity === fx.cardRarity);
-    const c = r.pick(pool); R.deck.push({ id: c.id, up: 0 }); notes.push('Card added: ' + c.name);
+    const c = r.pick(pool); R.deck.push({ id: c.id, up: fx.temperGift ? 1 : 0 }); notes.push('Card added: ' + c.name + (fx.temperGift ? '+' : ''));
+  }
+  if (fx.cardId) { R.deck.push({ id: fx.cardId, up: 0 }); notes.push('Card added: ' + CARDS[fx.cardId].name); }
+  if (fx.companionXp) { gainCompanionXp(fx.companionXp); notes.push(`${companionDef().name} +${fx.companionXp} XP (Lv ${companionState().level})`); }
+  if (fx.fuseRandom) {
+    const idx = R.deck.map((c, i) => i).filter(i => !R.deck[i].fused && !['curse', 'status'].includes(CARDS[R.deck[i].id].rarity));
+    if (idx.length >= 2) {
+      r.shuffle(idx);
+      const fused = fuseDeckCards(Math.max(idx[0], idx[1]), Math.min(idx[0], idx[1]));
+      notes.push('Fused: ' + cardName(fused));
+    } else notes.push('Nothing weldable in the deck');
   }
   if (R.deck.length >= 25) unlockAch('bigdeck');
   return notes.join(' · ') || 'Nothing happens.';
@@ -1286,6 +1544,8 @@ function usePotion(slot) {
     if (fx.weakAll) applyStatus(e, 'weak', fx.weakAll);
     if (fx.vulnAll) applyStatus(e, 'vuln', fx.vulnAll);
   }
+  if (fx.tide) advanceTide(fx.tide);
+  if (fx.bond) chargeBond(fx.bond);
   if (fx.dmgAll) for (const e of [...aliveEnemies()]) damageEnemy(e, fx.dmgAll, { trueDmg: true });
   burst(640, 380, `hsl(${POTIONS[id].hue} 85% 65%)`, 26);
   if (!aliveEnemies().length) winCombat();
@@ -1613,10 +1873,13 @@ function drawCard(inst, x, y, w, h, opts) {
   rr(5, 5, w - 10, h - 10, 9); ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = 1; ctx.stroke();
   if (!playable) { ctx.fillStyle = 'rgba(4,8,16,0.45)'; rr(0, 0, w, h, 12); ctx.fill(); }
   // name (auto-shrink to fit between cost orb and rarity gem)
+  const displayName = inst.fused
+    ? CARDS[inst.id].name.split(' ')[0] + ' + ' + CARDS[inst.fused].name.split(' ')[0] + ' ⚒'
+    : cardName(inst);
   let nameSize = w > 150 ? 16 : 14.5;
   ctx.font = `800 ${nameSize}px Georgia, serif`;
-  while (ctx.measureText(cardName(inst)).width > w - 58 && nameSize > 10) { nameSize -= 0.7; ctx.font = `800 ${nameSize}px Georgia, serif`; }
-  txt(cardName(inst), w / 2 + 3, 19, nameSize, inst.up ? '#a8ffc9' : '#fff4d6', 'center', 800);
+  while (ctx.measureText(displayName).width > w - 58 && nameSize > 10) { nameSize -= 0.7; ctx.font = `800 ${nameSize}px Georgia, serif`; }
+  txt(displayName, w / 2 + 3, 19, nameSize, inst.fused ? '#ffe066' : inst.up ? '#a8ffc9' : '#fff4d6', 'center', 800);
   // art window
   const ax = 10, ay = 32, aw = w - 20, ah = h * 0.36;
   rr(ax, ay, aw, ah, 8);
@@ -1646,12 +1909,16 @@ function drawCard(inst, x, y, w, h, opts) {
   const glow = ctx.createRadialGradient(w / 2, ay + ah / 2, 4, w / 2, ay + ah / 2, ah * 0.75);
   glow.addColorStop(0, `hsla(${def.hue} 95% 78% / 0.55)`); glow.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = glow; ctx.fillRect(ax, ay, aw, ah);
-  drawIcon(def.icon, w / 2, ay + ah / 2 - 2, ah * 0.92, '#fff8e6');
+  drawIcon(def.icon, inst.fused ? w / 2 - 20 : w / 2, ay + ah / 2 - 2, ah * 0.92, '#fff8e6');
+  if (inst.fused) {
+    drawIcon(CARDS[inst.fused].icon, w / 2 + 34, ay + ah / 2 + 14, ah * 0.58, '#ffe066');
+    txt('⚒ FUSED', w / 2 + 34, ay + 13, 10.5, '#ffe066', 'center', 900);
+  }
   ctx.restore();
   rr(ax, ay, aw, ah, 8); ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1.2; ctx.stroke();
   // type banner
   const ty = ay + ah + 13;
-  txt(def.type.toUpperCase() + (def.target === 'enemy' && !fx.aoe ? ' · TARGET' : fx.aoe ? ' · ALL' : '') + ' · ' + def.rarity.toUpperCase(), w / 2, ty, 10.5, RARITY_COLOR[def.rarity], 'center', 800);
+  txt((inst.fused ? 'FUSED · ' : '') + def.type.toUpperCase() + (cardTarget(inst) === 'enemy' ? ' · TARGET' : fx.aoe ? ' · ALL' : '') + ' · ' + def.rarity.toUpperCase(), w / 2, ty, 10.5, inst.fused ? '#ffe066' : RARITY_COLOR[def.rarity], 'center', 800);
   // keyword chips (visible systems at a glance)
   const chips = [];
   if (fx.dmg) chips.push([fx.dmg + (fx.hits ? '×' + fx.hits : '') + ' DMG', '#ff9d9d']);
@@ -1663,6 +1930,9 @@ function drawCard(inst, x, y, w, h, opts) {
   if (fx.energy) chips.push(['+' + fx.energy + ' OIL', '#ffe066']);
   if (fx.heal) chips.push(['HEAL ' + fx.heal, '#7fe8a8']);
   if (fx.power) chips.push(['POWER', '#e7a6ff']);
+  if (fx.bond) chips.push(['+' + fx.bond + ' BOND', '#ffb3d9']);
+  if (fx.tide) chips.push(['TIDE →', '#6fd3e7']);
+  if (inst.fused) chips.push(['⚒ FUSED', '#ffe066']);
   if (fx.exhaust) chips.push(['EXHAUST', '#d8b4ff']);
   const shown = chips.slice(0, 3);
   if (shown.length) {
@@ -1678,7 +1948,8 @@ function drawCard(inst, x, y, w, h, opts) {
     });
   }
   // rules text
-  wrapText(cardText(inst), w / 2, ty + (shown.length ? 38 : 20), w - 22, w > 150 ? 13.5 : 12.5, '#f2f7ff', 'center', 16.5, 550);
+  wrapText(cardText(inst), w / 2, ty + (shown.length ? 38 : 20), w - 22,
+    inst.fused ? 11.5 : w > 150 ? 13.5 : 12.5, '#f2f7ff', 'center', inst.fused ? 14 : 16.5, 550);
   // cost orb
   ctx.beginPath(); ctx.arc(17, 17, 15, 0, TAU);
   const cg = ctx.createRadialGradient(12, 11, 2, 17, 17, 16);
@@ -1987,18 +2258,20 @@ function drawMenu() {
   txt('TIDEBOUND', 640, 74, 62, '#ffe9b0', 'center', 900);
   txt('L A N T E R N', 640, 128, 40, '#9fd8ff', 'center', 800);
   txt('A roguelike deckbuilder about keeping the light — climb the drowned lighthouse, build your deck, face the Long Dark.', 640, 162, 15.5, '#d7e6f7', 'center', 550);
-  drawKeeper(150, 420, 1.25, KEEPERS[G.keeperSel].hue);
+  drawKeeper(112, 420, 1.05, KEEPERS[G.keeperSel].hue);
+  txt('FOUR KEEPERS · FOUR COMPANIONS', 640, 184, 12.5, '#ffe066', 'center', 900);
   // keeper cards
   KEEPERS.forEach((k, i) => {
-    const x = 292 + i * 272, y = 192, w = 256, h = 292;
+    const x = 232 + i * 256, y = 196, w = 240, h = 292;
     const sel = G.keeperSel === i;
     panel(x, y, w, h, sel ? 'rgba(24,44,72,0.96)' : 'rgba(8,18,34,0.88)', sel ? '#ffd166' : 'rgba(150,190,230,0.35)');
     if (sel) { ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2.6; rr(x, y, w, h, 12); ctx.stroke(); }
-    drawKeeper(x + w / 2, y + 108, 0.72, k.hue);
-    txt(k.name, x + w / 2, y + 196, 21, '#fff4d6', 'center', 800);
-    txt(k.title, x + w / 2, y + 220, 13, '#9fd8ff', 'center', 600);
-    txt(`♥ ${k.hp} HP · ${k.deck.length} cards · ${RELICS[k.relic].name}`, x + w / 2, y + 242, 12.5, '#ffd166', 'center', 700);
-    wrapText(k.blurb, x + w / 2, y + 258, w - 28, 12, '#cfe2f7', 'center', 15);
+    drawKeeper(x + w / 2, y + 94, 0.68, k.hue);
+    txt(k.name, x + w / 2, y + 176, 21, '#fff4d6', 'center', 800);
+    txt(k.title, x + w / 2, y + 198, 13, '#9fd8ff', 'center', 600);
+    txt(`♥ ${k.hp} HP · ${k.deck.length} cards · ${RELICS[k.relic].name}`, x + w / 2, y + 216, 12, '#ffd166', 'center', 700);
+    txt(`✦ ${COMPANIONS[k.companion].name} the ${COMPANIONS[k.companion].species}`, x + w / 2, y + 234, 12.5, '#ffb3d9', 'center', 800);
+    wrapText(k.blurb, x + w / 2, y + 252, w - 28, 11.5, '#cfe2f7', 'center', 14.5);
     G.buttons.push({ x, y, w, h, label: k.name, act: () => { G.keeperSel = i; sfx('click'); } });
   });
   // ascension + seed
@@ -2029,13 +2302,14 @@ function drawHelp() {
     ['Statuses', 'Brine-rot poisons each turn. Dimmed weakens attacks by 25%. Exposed takes 50% more damage. Flare is Strength, Steady is Dexterity, Frail weakens Block, Barnacles are Thorns, Wards negate debuffs.'],
     ['Building', 'After combat choose 1 of 3 cards (or skip — a lean deck is a strong deck). Rest sites heal or upgrade a card. Shops sell cards, relics, potions and card removal. Potions sit in the top bar; click to use.'],
     ['Combo & Forge', 'Every 3rd card each turn triggers a Lantern Surge (+1 Energy, draw 1, +4 Block). Elites carry modifiers (Armored, Gilded, Storm-touched…); bosses enrage in phases at 66% and 33% HP. Rest sites are Forges: temper a card, melt one for gold, or reforge it into a new card.'],
-    ['Meta', 'Win to unlock the next Ascension. The Daily Climb uses today\'s date as its seed — same lighthouse for everyone. The Keeper\'s Ledger tracks run history and 18 achievements; the map\'s gold dashes forecast your best route to the boss.'],
+    ['Tide, Companion, Fusion', 'Combat weather cycles Flood → Slack → Ebb → Storm each turn, bending attack, Block, draw and Surge rules (banner forecasts it). Your companion charges Bond as you play cards — press F at 6 to unleash them; they level up as you win. Rest-site Forges can also FUSE two cards into one welded card with both effects. The Archetype tracker (Brine / Storm / Bulwark / Ember) scores your deck and pays tier I-III bonuses in combat.'],
+    ['Meta', 'Win to unlock the next Ascension. Daily Climb = today\'s date seed. The Keeper\'s Ledger tracks history and 22 achievements; gold dashes forecast your route.'],
   ];
-  let y = 150;
+  let y = 144;
   for (const [h, b] of lines) {
-    txt(h, 240, y, 17, '#ffd166', 'left', 800);
-    const n = wrapText(b, 240, y + 24, 800, 14.5, '#d7e6f7', 'left', 20);
-    y += 30 + n * 20 + 10;
+    txt(h, 240, y, 16, '#ffd166', 'left', 800);
+    const n = wrapText(b, 240, y + 20, 800, 13.5, '#d7e6f7', 'left', 17.5);
+    y += 24 + n * 17.5 + 7;
   }
   button(540, 588, 200, 46, 'Back', () => { G.screen = G.prevScreen === 'help' ? 'menu' : G.prevScreen; }, { primary: true, size: 17 });
 }
@@ -2048,11 +2322,11 @@ function drawLedger() {
   txt(`Achievements ${Object.keys(meta.ach).length} / ${ACHIEVEMENTS.length}`, 60, 148, 19, '#ffe9b0', 'left', 900);
   ACHIEVEMENTS.forEach(([id, name, desc], i) => {
     const col = i % 3, row = Math.floor(i / 3);
-    const x = 56 + col * 262, y = 170 + row * 78, got = !!meta.ach[id];
-    panel(x, y, 248, 66, got ? 'rgba(38,52,26,0.95)' : 'rgba(14,26,46,0.92)', got ? '#ffd166' : 'rgba(120,150,190,0.4)');
-    drawIcon(got ? 'crown' : 'lens', x + 28, y + 33, 34, got ? '#ffd166' : '#5a7292');
-    txt(name, x + 54, y + 22, 13.5, got ? '#fff4d6' : '#8fa3ba', 'left', 850);
-    wrapText(desc, x + 54, y + 42, 184, 11, got ? '#d7e6f7' : '#7189a6', 'left', 14);
+    const x = 56 + col * 262, y = 164 + row * 60, got = !!meta.ach[id];
+    panel(x, y, 248, 54, got ? 'rgba(38,52,26,0.95)' : 'rgba(14,26,46,0.92)', got ? '#ffd166' : 'rgba(120,150,190,0.4)');
+    drawIcon(got ? 'crown' : 'lens', x + 26, y + 27, 30, got ? '#ffd166' : '#5a7292');
+    txt(name, x + 50, y + 17, 13, got ? '#fff4d6' : '#8fa3ba', 'left', 850);
+    wrapText(desc, x + 50, y + 34, 188, 10.5, got ? '#d7e6f7' : '#7189a6', 'left', 13);
   });
   panel(856, 122, 388, 528, 'rgba(10,26,50,0.92)', 'rgba(140,220,255,0.55)');
   txt('Recent runs', 880, 148, 19, '#ffe9b0', 'left', 900);
@@ -2162,14 +2436,15 @@ function drawMap() {
   txt(k.name, 122, 104, 17, '#fff4d6', 'left', 800);
   txt(k.title, 122, 126, 11.5, '#9fd8ff', 'left', 550);
   txt(`♥ ${R.hp}/${R.maxHp}   ● ${R.gold} Gold`, 122, 150, 14, '#ffd166', 'left', 750);
-  txt(`Floor ${Math.max(1, R.floor)} · Seed ${R.seed}${R.asc ? ' · Asc ' + R.asc : ''}`, 32, 196, 12.5, '#a9c2dc', 'left', 550);
+  txt(`✦ ${companionDef().name} the ${companionDef().species} · Lv ${companionState().level} · XP ${companionState().xp}/${companionState().level * 3}`, 32, 176, 12.5, '#ffb3d9', 'left', 800);
+  txt(`Floor ${Math.max(1, R.floor)} · Seed ${R.seed}${R.asc ? ' · Asc ' + R.asc : ''} · Fusions ${R.stats.fusions || 0}`, 32, 196, 12.5, '#a9c2dc', 'left', 550);
   const comp = { attack: 0, skill: 0, power: 0, curse: 0, status: 0 };
   let upgraded = 0;
   for (const c of R.deck) { comp[CARDS[c.id].type]++; if (c.up) upgraded++; }
   txt(`Deck of ${R.deck.length} (${upgraded} upgraded)`, 32, 226, 14, '#ffe9b0', 'left', 800);
   const compRows = [['Attacks', comp.attack, '#ff9d9d'], ['Skills', comp.skill, '#6fd3e7'], ['Powers', comp.power, '#c9b8ff'], ['Curses', comp.curse + comp.status, '#e7a6ff']];
   compRows.forEach(([label, n, color], i) => {
-    const y = 252 + i * 26;
+    const y = 248 + i * 23;
     txt(label, 32, y, 13, '#d7e6f7', 'left', 550);
     rr(112, y - 7, 104, 13, 6); ctx.fillStyle = 'rgba(40,60,88,0.9)'; ctx.fill();
     if (n) { rr(112, y - 7, Math.max(10, 104 * n / Math.max(1, R.deck.length)), 13, 6); ctx.fillStyle = color; ctx.fill(); }
@@ -2178,20 +2453,30 @@ function drawMap() {
   const curve = [0, 0, 0, 0];
   let costSum = 0;
   for (const c of R.deck) { const cc = Math.min(3, cardCost(c)); curve[cc]++; costSum += cardCost(c); }
-  txt(`Cost curve · avg ${(costSum / Math.max(1, R.deck.length)).toFixed(1)} Energy`, 32, 356, 13, '#ffe9b0', 'left', 800);
+  txt(`Cost curve · avg ${(costSum / Math.max(1, R.deck.length)).toFixed(1)} Energy`, 32, 344, 13, '#ffe9b0', 'left', 800);
   curve.forEach((n2, i) => {
-    const x = 40 + i * 52, bh = Math.max(3, Math.min(30, n2 * 3.4));
-    rr(x, 406 - bh, 34, bh, 4); ctx.fillStyle = ['#6fd3e7', '#ffd166', '#ff9d5c', '#ff5c8a'][i]; ctx.fill();
-    txt(String(n2), x + 17, 398 - bh, 12, '#fff', 'center', 900);
-    txt(i === 3 ? '3+' : String(i), x + 17, 418, 11.5, '#a9c2dc', 'center', 800);
+    const x = 40 + i * 52, bh = Math.max(3, Math.min(19, n2 * 2.4));
+    rr(x, 386 - bh, 34, bh, 4); ctx.fillStyle = ['#6fd3e7', '#ffd166', '#ff9d5c', '#ff5c8a'][i]; ctx.fill();
+    txt(String(n2), x + 17, 378 - bh, 12, '#fff', 'center', 900);
+    txt(i === 3 ? '3+' : String(i), x + 17, 398, 11.5, '#a9c2dc', 'center', 800);
   });
-  txt(`Relics (${R.relics.length})`, 32, 446, 14, '#ffe9b0', 'left', 800);
-  drawRelicRow(28, 458);
-  txt(`Kills ${R.stats.kills} · Elites ${R.stats.elites} · Bosses ${R.stats.bosses} · Surges ${R.stats.surges || 0}`, 32, 508, 12, '#a9c2dc', 'left', 550);
-  txt(`Cards played ${R.stats.cardsPlayed} · Gold earned ${R.stats.goldEarned}`, 32, 528, 12, '#a9c2dc', 'left', 550);
-  button(32, 540, 220, 40, `View deck (${R.deck.length})  [D]`, () => openDeckView('Your Deck', R.deck, null), { size: 14.5 });
-  button(32, 590, 220, 40, 'Save & main menu', () => { saveRun(); G.screen = 'menu'; G.R = null; }, { size: 14.5 });
-  button(32, 640, 220, 40, 'How to play', () => { G.prevScreen = 'map'; G.screen = 'help'; }, { size: 14.5 });
+  txt('✦ Deck Archetypes (tiers pay in combat)', 32, 420, 13, '#ffe9b0', 'left', 800);
+  archetypeInfo(R.deck).forEach((a, i) => {
+    const y = 440 + i * 21;
+    drawIcon(a.icon, 42, y, 17, a.color);
+    txt(a.label, 56, y, 12, '#eaf3ff', 'left', 700);
+    for (let t = 0; t < 3; t++) {
+      ctx.beginPath(); ctx.arc(168 + t * 15, y, 5.5, 0, TAU);
+      ctx.fillStyle = t < a.tier ? a.color : 'rgba(40,54,80,0.95)'; ctx.fill();
+      ctx.strokeStyle = a.color; ctx.lineWidth = 1.1; ctx.stroke();
+    }
+    txt(a.tier >= 3 ? 'MAX' : `${a.score} · +${a.next}`, 252, y, 11.5, a.color, 'right', 800);
+  });
+  txt(`Relics (${R.relics.length}) · Kills ${R.stats.kills} · Surges ${R.stats.surges || 0}`, 32, 532, 12.5, '#ffe9b0', 'left', 750);
+  drawRelicRow(28, 542);
+  button(32, 586, 220, 36, `View deck (${R.deck.length})  [D]`, () => openDeckView('Your Deck', R.deck, null), { size: 14 });
+  button(32, 628, 220, 36, 'Save & main menu', () => { saveRun(); G.screen = 'menu'; G.R = null; }, { size: 14 });
+  button(32, 668, 220, 30, 'How to play', () => { G.prevScreen = 'map'; G.screen = 'help'; }, { size: 13.5 });
   // right panel: legend
   panel(1012, 58, 252, 646, 'rgba(6,14,26,0.86)');
   txt('Chart of Rooms', 1030, 88, 16, '#ffe9b0', 'left', 800);
@@ -2265,12 +2550,13 @@ function drawCombat() {
     txt(String(C.block), 316, 502, 13, '#fff', 'center', 900);
   }
   statusChips(C.st, 92, 512);
-  if (C.powers.energy || C.powers.draw || C.powers.block || C.powers.poisonAll) {
+  if (C.powers.energy || C.powers.draw || C.powers.block || C.powers.poisonAll || C.powers.bond) {
     const parts = [];
     if (C.powers.energy) parts.push('+' + C.powers.energy + ' Energy/turn');
     if (C.powers.draw) parts.push('+' + C.powers.draw + ' draw/turn');
     if (C.powers.block) parts.push('+' + C.powers.block + ' Block/turn');
     if (C.powers.poisonAll) parts.push(C.powers.poisonAll + ' Brine-rot/turn');
+    if (C.powers.bond) parts.push('+' + C.powers.bond + ' Bond/tier/turn');
     txt('Powers: ' + parts.join(' · '), 92, 548, 12.5, '#c9b8ff', 'left', 650);
   }
   // enemies
@@ -2284,7 +2570,7 @@ function drawCombat() {
     }
     drawEnemyBody(e);
     // intent bubble
-    const iy = Math.max(120, e.y - 118 * e.scale);
+    const iy = e.id.startsWith('boss') ? 156 : Math.max(148, e.y - 118 * e.scale);
     const label = intentText(e);
     ctx.font = '800 16.5px Georgia, serif';
     const tw = ctx.measureText(label).width + 34;
@@ -2349,9 +2635,54 @@ function drawCombat() {
   txt(C.combo === 2 ? 'SURGE next!' : '3rd card surges', 668, 87, 11.5, C.combo === 2 ? '#ffe066' : '#93a9c4', 'left', 850);
   txt(incNow > 0 ? `Incoming ${incNow}` : 'No incoming', 852, 66, 14.5, incNow > C.block ? '#ff9d9d' : '#a8ffc9', 'right', 900);
   txt(incNow > 0 ? (incNow > C.block ? `net ${incNow - C.block} dmg` : 'fully blocked') : 'safe to build', 852, 87, 11.5, '#a9c2dc', 'right', 700);
+  // Tide Phase strip: combat weather, forecast included
+  const ph = tidePhase(), nextPh = TIDE_PHASES[(C.tide + 1) % 4];
+  panel(408, 102, 464, 34, 'rgba(8,22,44,0.94)', ph.color);
+  drawIcon(ph.icon, 432, 119, 24, ph.color);
+  txt('TIDE ' + ph.label, 450, 119, 15, ph.color, 'left', 900);
+  txt(ph.desc, 548, 119, 12, '#eaf3ff', 'left', 700);
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath(); ctx.arc(806 + i * 17, 112, 6, 0, TAU);
+    ctx.fillStyle = i === C.tide ? TIDE_PHASES[i].color : 'rgba(40,54,80,0.95)'; ctx.fill();
+    ctx.strokeStyle = TIDE_PHASES[i].color; ctx.lineWidth = 1.2; ctx.stroke();
+  }
+  txt('next ' + nextPh.label, 838, 128, 10.5, nextPh.color, 'center', 800);
+  // Archetype panel: live deck synergy tiers
+  panel(884, 52, 380, 84, 'rgba(10,26,50,0.92)', 'rgba(255,179,217,0.6)');
+  txt('✦ ARCHETYPES · tiers pay in combat', 898, 66, 12, '#ffb3d9', 'left', 900);
+  (C.arch || archetypeInfo(R.deck)).forEach((a, i) => {
+    const y = 84 + i * 14.5;
+    drawIcon(a.icon, 906, y, 14, a.color);
+    txt(a.label, 918, y, 11.5, '#eaf3ff', 'left', 700);
+    rr(1032, y - 4, 120, 8, 4); ctx.fillStyle = 'rgba(40,54,80,0.95)'; ctx.fill();
+    if (a.score > 0) { rr(1032, y - 4, Math.min(120, 120 * a.score / 10), 8, 4); ctx.fillStyle = a.color; ctx.fill(); }
+    txt(a.tier ? 'I'.repeat(a.tier) : '—', 1162, y, 12, a.color, 'left', 900);
+    txt(a.tier >= 3 ? 'MAX' : '+' + a.next, 1252, y, 11, '#a9c2dc', 'right', 750);
+  });
+  // Companion panel: Bond charge + unleash button
+  const cdef = companionDef(), cst = companionState(), ready = C.bond >= BOND_MAX;
+  panel(296, 382, 180, 78, ready ? 'rgba(52,40,14,0.96)' : 'rgba(10,26,50,0.92)', ready ? '#ffe066' : 'rgba(255,179,217,0.55)');
+  const cbob = Math.sin(G.t * 3.2) * 3;
+  ctx.beginPath(); ctx.arc(328, 412 + cbob, 21, 0, TAU);
+  ctx.fillStyle = `hsl(${cdef.hue} 55% 26%)`; ctx.fill();
+  ctx.strokeStyle = ready ? '#ffe066' : `hsl(${cdef.hue} 85% 68%)`; ctx.lineWidth = ready ? 2.6 : 1.8; ctx.stroke();
+  drawIcon(cdef.icon, 328, 412 + cbob, 32, `hsl(${cdef.hue} 92% 78%)`);
+  txt(`${cdef.name} Lv${cst.level}`, 356, 398, 14.5, '#fff4d6', 'left', 900);
+  txt(cdef.species, 356, 414, 11, '#ffb3d9', 'left', 700);
+  for (let i = 0; i < BOND_MAX; i++) {
+    ctx.beginPath(); ctx.arc(362 + i * 16, 424, 6, 0, TAU);
+    ctx.fillStyle = i < C.bond ? '#ffe066' : 'rgba(40,54,80,0.95)'; ctx.fill();
+    ctx.strokeStyle = '#ffe9b0'; ctx.lineWidth = 1.2; ctx.stroke();
+  }
+  button(308, 440 - 6, 156, 22, ready ? '✦ UNLEASH!  [F]' : `Bond ${C.bond}/${BOND_MAX}`, () => useCompanion(), { primary: ready, disabled: !ready, size: 12.5 });
+  if (G.mouse.x >= 296 && G.mouse.x <= 476 && G.mouse.y >= 382 && G.mouse.y <= 460) {
+    panel(296, 322, 300, 54, 'rgba(6,14,26,0.97)', '#ffb3d9');
+    txt(`${cdef.name} the ${cdef.species} · Lv ${cst.level} · XP ${cst.xp}/${cst.level * 3}`, 446, 338, 13, '#ffe9b0', 'center', 850);
+    wrapText(cdef.ability + ' — play cards to charge Bond.', 446, 358, 280, 11.5, '#d7e6f7', 'center', 15);
+  }
   if (targeting) {
-    panel(322, 248, 304, 30, 'rgba(10,26,50,0.94)', '#ffe066');
-    txt('◎ Choose a target — click an enemy', 474, 264, 13.5, '#ffe066', 'center', 900);
+    panel(322, 292, 304, 30, 'rgba(10,26,50,0.94)', '#ffe066');
+    txt('◎ Choose a target — click an enemy', 474, 308, 13.5, '#ffe066', 'center', 900);
   }
   // energy orb
   const ex = 104, ey = 612;
@@ -2410,12 +2741,12 @@ function drawCombat() {
     const inst = C.hand[tipIdx], text = cardText(inst) + ' ' + CARDS[inst.id].name;
     const found = KEYWORDS.filter(([k]) => text.includes(k)).slice(0, 3);
     const surgeNext = (C.cardsThisTurn + 1) % 3 === 0;
-    panel(322, 104, 304, 34 + Math.max(1, found.length) * 19 + 22, 'rgba(8,22,44,0.96)', '#ffe066');
-    txt('✦ ' + cardName(inst) + ' — ' + cardCost(inst) + ' Energy', 338, 122, 14.5, '#ffe9b0', 'left', 900);
-    if (found.length) found.forEach(([k, d], i) => txt(`${k}: ${d}`, 338, 144 + i * 19, 11.5, '#d7e6f7', 'left', 600));
-    else txt('No keywords — pure numbers.', 338, 144, 12, '#d7e6f7', 'left', 600);
+    panel(322, 142, 304, 34 + Math.max(1, found.length) * 19 + 22, 'rgba(8,22,44,0.96)', '#ffe066');
+    txt('✦ ' + cardName(inst) + ' — ' + cardCost(inst) + ' Energy', 338, 160, 14.5, '#ffe9b0', 'left', 900);
+    if (found.length) found.forEach(([k, d], i) => txt(`${k}: ${d}`, 338, 182 + i * 19, 11.5, '#d7e6f7', 'left', 600));
+    else txt('No keywords — pure numbers.', 338, 182, 12, '#d7e6f7', 'left', 600);
     txt(surgeNext ? 'Combo: THIS card triggers Lantern Surge!' : `Combo ${C.combo}/3 — surge on card ${3 - C.combo} more`,
-      338, 144 + Math.max(1, found.length) * 19 + 2, 11.5, surgeNext ? '#ffe066' : '#93a9c4', 'left', 850);
+      338, 182 + Math.max(1, found.length) * 19 + 2, 11.5, surgeNext ? '#ffe066' : '#93a9c4', 'left', 850);
   }
 }
 
@@ -2514,9 +2845,11 @@ function drawShop() {
   panel(16, 640, 864, 64, 'rgba(10,26,50,0.92)', 'rgba(255,209,102,0.5)');
   txt(`Deck check: ${R.deck.length} cards · avg cost ${avgCost.toFixed(1)} · ${comp2.attack} attacks / ${comp2.skill} skills / ${comp2.power} powers · ${R.deck.filter(c => c.up).length} tempered`,
     36, 662, 14.5, '#ffe9b0', 'left', 800);
-  txt(avgCost > 1.6 ? 'Heavy deck: cheap cards and Energy keep the Tide Combo surging.' :
+  const domS = archetypeInfo(R.deck)[0];
+  txt((avgCost > 1.6 ? 'Heavy deck: cheap cards and Energy keep the Tide Combo surging.' :
       comp2.attack > comp2.skill * 1.6 ? 'Attack-heavy: Block and Ward cards will keep you lit.' :
-      'Balanced deck: hunt relics, removal, and one big rare finisher.',
+      'Balanced deck: hunt relics, removal, and one big rare finisher.') +
+      `  Archetype: ${domS.label} ${domS.tier ? 'I'.repeat(domS.tier) : ''}${domS.next ? ' (+' + domS.next + ' to next tier)' : ' MAX'} · ${companionDef().name} Lv${companionState().level}`,
     36, 686, 13, '#bfe9ff', 'left', 650);
 }
 function drawRest() {
@@ -2556,24 +2889,51 @@ function drawRest() {
         const old = R.deck[entry.idx];
         const fresh = rollCardRewards(1)[0];
         R.deck[entry.idx] = fresh; unlockAch('forge');
-        logMsg(`Reforged ${cardName(old)} into ${cardName(fresh)}.`); sfx('power'); leaveRoom();
+        logMsg(`Reforged ${cardName(old)} into ${cardName(fresh)}.`);
+        sfx('power'); leaveRoom();
       }) },
+    { icon: 'heart', hue: 320, title: 'Fuse Two Cards',
+      sub: `Weld 2 cards into ONE fused card keeping both effects (cost -1). ${hasRelic('forgeheart') ? 'Forge Heart: FREE.' : 'Costs 30 Gold.'}`,
+      disabled: R.deck.filter(c => !c.fused && !['curse', 'status'].includes(CARDS[c.id].rarity)).length < 2 || (!hasRelic('forgeheart') && R.gold < 30),
+      act: () => {
+        const weldable = (c) => c && !c.fused && !['curse', 'status'].includes(CARDS[c.id].rarity);
+        openDeckView('Fusion: choose the FIRST card to weld', R.deck, (first) => {
+          if (!weldable(R.deck[first.idx])) { sfx('error'); logMsg('That card cannot be fused.'); return; }
+          openDeckView(`Fusion: weld ${cardName(R.deck[first.idx])} with…`, R.deck, (second) => {
+            if (second.idx === first.idx || !weldable(R.deck[second.idx])) { sfx('error'); logMsg('Pick a different, weldable card.'); return; }
+            if (!hasRelic('forgeheart')) R.gold -= 30;
+            const fused = fuseDeckCards(first.idx, second.idx);
+            unlockAch('forge');
+            burst(760, 360, '#ffe066', 44); sfx('power');
+            logMsg(`Forge fusion complete: ${cardName(fused)} (cost ${cardCost(fused)}).`);
+            leaveRoom();
+          });
+          G.deckView.back = 'rest';
+        });
+      } },
   ];
+  // companion + archetype status, left of the forge
+  panel(16, 196, 404, 84, 'rgba(10,26,50,0.92)', 'rgba(255,179,217,0.55)');
+  drawIcon(companionDef().icon, 52, 238, 44, `hsl(${companionDef().hue} 92% 78%)`);
+  txt(`${companionDef().name} the ${companionDef().species} · Lv ${companionState().level}`, 84, 222, 15.5, '#fff4d6', 'left', 900);
+  txt(companionDef().ability, 84, 244, 12, '#ffb3d9', 'left', 700);
+  const domA = archetypeInfo(R.deck)[0];
+  txt(`Archetype: ${domA.label} ${domA.tier ? 'I'.repeat(domA.tier) : '(no tier yet)'} · Fusions so far ${R.stats.fusions || 0}`, 84, 264, 12.5, domA.color, 'left', 800);
   options.forEach((o, i) => {
-    const x = 470 + (i % 2) * 392, y = 172 + Math.floor(i / 2) * 168, w = 376, h = 152;
+    const x = 470 + (i % 2) * 392, y = 162 + Math.floor(i / 2) * 114, w = 376, h = 104;
     const hov = !o.disabled && G.mouse.x >= x && G.mouse.x <= x + w && G.mouse.y >= y && G.mouse.y <= y + h;
-    panel(x, y, w, h, hov ? 'rgba(28,52,84,0.96)' : 'rgba(10,22,40,0.92)', o.disabled ? '#44536a' : '#ffd166');
-    const glow2 = ctx.createRadialGradient(x + 56, y + 56, 4, x + 56, y + 56, 58);
+    panel(x, y, w, h, hov ? 'rgba(28,52,84,0.96)' : 'rgba(10,22,40,0.92)', o.disabled ? '#44536a' : o.title.startsWith('Fuse') ? '#ffb3d9' : '#ffd166');
+    const glow2 = ctx.createRadialGradient(x + 48, y + 48, 4, x + 48, y + 48, 52);
     glow2.addColorStop(0, `hsla(${o.hue} 92% 70% / 0.5)`); glow2.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = glow2; ctx.beginPath(); ctx.arc(x + 56, y + 56, 58, 0, TAU); ctx.fill();
-    drawIcon(o.icon, x + 56, y + 56, 62, `hsl(${o.hue} 92% 74%)`);
-    txt(o.title, x + 104, y + 40, 21, o.disabled ? '#7d8ca3' : '#fff4d6', 'left', 850);
-    wrapText(o.sub, x + 104, y + 72, w - 124, 13.5, '#cfe2f7', 'left', 18);
-    txt(String(i + 1), x + w - 26, y + 26, 14, '#93a9c4', 'center', 800);
+    ctx.fillStyle = glow2; ctx.beginPath(); ctx.arc(x + 48, y + 48, 52, 0, TAU); ctx.fill();
+    drawIcon(o.icon, x + 48, y + 48, 54, `hsl(${o.hue} 92% 74%)`);
+    txt(o.title, x + 92, y + 30, 20, o.disabled ? '#7d8ca3' : '#fff4d6', 'left', 850);
+    wrapText(o.sub, x + 92, y + 56, w - 112, 13, '#cfe2f7', 'left', 17);
+    txt(String(i + 1), x + w - 24, y + 22, 14, '#93a9c4', 'center', 800);
     if (!o.disabled) G.buttons.push({ x, y, w, h, label: o.title, act: o.act });
   });
-  txt('Your deck at the forge — tempered cards glow green:', 470, 526, 13.5, '#a9c2dc', 'left', 700);
-  R.deck.slice(0, 6).forEach((inst, i) => drawCard(inst, 470 + i * 130, 540, 118, 152, {}));
+  txt('Your deck at the forge — tempered glow green, fused cards carry both icons:', 470, 516, 13.5, '#a9c2dc', 'left', 700);
+  R.deck.slice(0, 6).forEach((inst, i) => drawCard(inst, 470 + i * 130, 530, 118, 158, {}));
 }
 function drawEvent() {
   const R = G.R, ev = G.event;
@@ -2702,12 +3062,13 @@ function drawEnd(win) {
     [`Act reached`, `${R.act + 1} · Floor ${Math.max(1, R.floor)}`],
     [`Kills / Elites / Bosses`, `${R.stats.kills} / ${R.stats.elites} / ${R.stats.bosses}`],
     [`Deck / Relics`, `${R.deck.length} cards / ${R.relics.length} relics`],
+    [`Companion / Fusions`, `${companionDef().name} Lv${companionState().level} · ${R.stats.companionUses || 0} unleashes / ${R.stats.fusions || 0} fusions`],
     [`Gold held / earned`, `${R.gold} / ${R.stats.goldEarned}`],
     [`Damage dealt / taken`, `${R.stats.dmgDealt} / ${R.stats.dmgTaken}`],
     [`Time / Seed / Ascension`, `${fmtTime(info.timeSec)} / ${R.seed} / ${R.asc}`],
   ];
   rows.forEach(([a, b], i) => {
-    const y = py + 30 + i * 23;
+    const y = py + 26 + i * 21;
     txt(a, 540, y, 14, '#a9c2dc', 'left', 600);
     txt(b, 900, y, 14.5, '#fff4d6', 'right', 750);
   });
@@ -2758,7 +3119,7 @@ function clickHandCard(idx) {
   const def = CARDS[inst.id], fx = cardFx(inst);
   if (fx.unplayable) { sfx('error'); logMsg(def.name + ' is unplayable.'); return; }
   if (cardCost(inst) > C.energy) { sfx('error'); floater(640, 470, 'Not enough Energy!', '#ff9d9d', 19); return; }
-  if (def.target === 'enemy' && !fx.aoe && aliveEnemies().length > 1) {
+  if (cardTarget(inst) === 'enemy' && aliveEnemies().length > 1) {
     G.selected = G.selected === idx ? -1 : idx;
     sfx('click');
     return;
@@ -2776,14 +3137,15 @@ addEventListener('keydown', (ev) => {
   switch (G.screen) {
     case 'menu':
       if (key === 'enter') { audio(); newRun(G.keeperSel, G.ascSel, G.menuSeed); sfx('bell'); }
-      if (key === 'arrowleft') G.keeperSel = (G.keeperSel + 2) % 3;
-      if (key === 'arrowright') G.keeperSel = (G.keeperSel + 1) % 3;
+      if (key === 'arrowleft') G.keeperSel = (G.keeperSel + KEEPERS.length - 1) % KEEPERS.length;
+      if (key === 'arrowright') G.keeperSel = (G.keeperSel + 1) % KEEPERS.length;
       break;
     case 'combat':
       if (num >= 0 && num < (G.C ? G.C.hand.length : 0)) clickHandCard(num);
       else if (key === 'e' || key === ' ') { ev.preventDefault(); endTurn(); }
       else if (key === 'escape') G.selected = -1;
       else if (key === 'd') openDeckView('Your Deck', G.R.deck, null);
+      else if (key === 'f') useCompanion();
       break;
     case 'map':
       if (key === 'd') openDeckView('Your Deck', G.R.deck, null);
@@ -2796,8 +3158,8 @@ addEventListener('keydown', (ev) => {
       if (key === 'escape') leaveRoom();
       break;
     case 'rest':
-      if (num >= 0 && num < 5) {
-        const btns = G.buttons.filter(b => ['Rest & Mend', 'Temper a Card', 'Melt a Card', 'Reforge a Card'].includes(b.label));
+      if (num >= 0 && num < 6) {
+        const btns = G.buttons.filter(b => ['Rest & Mend', 'Temper a Card', 'Melt a Card', 'Reforge a Card', 'Fuse Two Cards'].includes(b.label));
         if (btns[num]) btns[num].act();
       }
       break;
@@ -2915,23 +3277,26 @@ function frame(ts) {
 function stageShot(scene) {
   const seed = Number.isFinite(SEED_PARAM) ? SEED_PARAM >>> 0 : 20261213;
   if (scene === 'cover' || scene === 'boss') {
-    newRun(scene === 'boss' ? 2 : 0, scene === 'boss' ? 2 : 1, seed);
+    newRun(scene === 'boss' ? 2 : 3, scene === 'boss' ? 2 : 1, seed);
     const R = G.R;
     R.act = scene === 'boss' ? 2 : 1;
     R.floor = scene === 'boss' ? 39 : 21;
     R.gold = scene === 'boss' ? 286 : 174;
     R.maxHp += 20; R.hp = scene === 'boss' ? 61 : 58;
-    for (const id of ['oilskin', 'sirenpearl', 'emberheart', 'moonmirror', 'stormglass', 'barnaclecrown', 'tidecompass', 'greatlens']) {
+    for (const id of ['oilskin', 'sirenpearl', 'emberheart', 'moonmirror', 'stormglass', 'barnaclecrown', 'tidecompass', 'tidechart', 'forgeheart', 'archetypelens']) {
       if (!R.relics.includes(id)) R.relics.push(id);
     }
-    R.potions = ['flash', 'heal', 'energy'];
-    for (const id of ['shellbreak', 'stormlamp', 'keeperflame', 'saltward', 'brineflask', 'whirl', 'everwick', 'anchor', 'tidesense', 'fogveil']) {
+    R.potions = ['tidephial', 'heal', 'bondtonic'];
+    R.companion = { level: scene === 'boss' ? 4 : 3, xp: 2, uses: 2 };
+    R.stats.fusions = 2;
+    for (const id of ['shellbreak', 'stormlamp', 'keeperflame', 'saltward', 'brineflask', 'brineflask', 'undertow', 'stormchoir', 'floodgate', 'companioncall', 'synergyblade', 'archetypeheart']) {
       R.deck.push({ id, up: id === 'shellbreak' || id === 'saltward' ? 1 : 0 });
     }
+    R.deck.push({ id: 'anchor', up: 0, fused: 'wardstone', fusedUp: 0 });
     startCombat({ type: scene === 'boss' ? 'boss' : 'elite', row: 11 });
     const C = G.C;
     if (scene === 'cover') {
-      C.enemies = [makeEnemy('tidehag', 0), makeEnemy('angler', 1), makeEnemy('jelly', 2)];
+      C.enemies = [makeEnemy('tidehag', 0), makeEnemy('angler', 1), makeEnemy('lanternwraith', 2)];
       const mod = ELITE_MODIFIERS.find(m => m.id === 'storm');
       C.modifier = mod; C.enemies[0].modifier = mod;
       C.enemies[0].hp = 57; C.enemies[0].maxHp = 102; C.enemies[0].st.poison = 9; C.enemies[0].st.vuln = 2; C.enemies[0].st.str = 2; C.enemies[0].st.ward = 1;
@@ -2941,17 +3306,21 @@ function stageShot(scene) {
       C.enemies[2].hp = 22; C.enemies[2].st.vuln = 1;
       C.enemies[2].intent = { k: 'debuff', weak: 1, frail: 1 };
     } else {
-      C.enemies.push(makeEnemy('widowspawn', 1));
+      C.enemies.push(makeEnemy('stormdiver', 1));
       C.enemies[0].hp = 168; C.enemies[0].maxHp = 333; C.enemies[0].phase = 2;
       C.enemies[0].st.poison = 12; C.enemies[0].st.vuln = 1; C.enemies[0].st.str = 2; C.enemies[0].block = 12;
       C.enemies[0].intent = { k: 'atk', dmg: 10, hits: 3 };
       C.enemies[1].hp = 24; C.enemies[1].intent = { k: 'debuff', weak: 2 };
     }
     layoutEnemies();
-    C.hand = [
-      { id: 'shellbreak', up: 1 }, { id: 'glassstorm', up: 0 }, { id: 'saltward', up: 1 },
-      { id: 'prism', up: 0 }, { id: 'trimwick', up: 0 }, { id: 'undertow', up: 1 }, { id: 'anchor', up: 0 },
+    C.hand = scene === 'boss' ? [
+      { id: 'anchor', up: 0, fused: 'wardstone', fusedUp: 0 }, { id: 'stormdiver', up: 0 }, { id: 'companioncall', up: 0 },
+      { id: 'glassstorm', up: 0 }, { id: 'synergyblade', up: 0 }, { id: 'undertow', up: 1 }, { id: 'floodgate', up: 0 },
+    ] : [
+      { id: 'shellbreak', up: 1, fused: 'saltward', fusedUp: 1 }, { id: 'floodgate', up: 0 }, { id: 'companioncall', up: 0 },
+      { id: 'glassstorm', up: 0 }, { id: 'synergyblade', up: 0 }, { id: 'undertow', up: 1 }, { id: 'anchor', up: 0 },
     ];
+    C.tide = 3; C.bond = BOND_MAX; C.arch = archetypeInfo(R.deck);
     C.combo = 2; C.cardsThisTurn = 2; C.surges = 1;
     G.selected = 0;
     C.drawPile = R.deck.slice(0, 9).map(c => ({ ...c }));
@@ -2962,17 +3331,18 @@ function stageShot(scene) {
     C.powers.energy = 1; C.powers.draw = 1;
     G.log = scene === 'boss' ? [
       'BOSS — The Long Dark Itself!',
+      'TIDE STORM: ALL attacks hit harder!',
+      'Tick the Cog Mouse is READY [F]!',
       'Phase 2: it enrages (+2 Flare).',
-      'Brine-rot ticks for 12. It recoils.',
-      'Tide Combo 2/3 — next card surges!',
-      'Ever-Burning Wick: +1 Energy every turn.',
+      'Fused Anchor + Wardstone in hand.',
     ] : [
       'ELITE — Storm-touched Tide Hag!',
-      'Modifier: +2 Flare and 1 Ward.',
-      'Brine-rot ticks for 9. The hag reels.',
-      'Tide Combo 2/3 — next card surges!',
-      'Moon Mirror: 3 Brine-rot to ALL.',
+      'TIDE STORM: Surge strikes ALL!',
+      'Vesper the Storm Eel is READY [F]!',
+      'Brine Alchemist III: rot everywhere.',
+      'Fused Shellbreaker + Salt Ward!',
     ];
+    G.toasts = []; G.floaters = [];
     floater(C.enemies[0].x - 90, Math.max(150, C.enemies[0].y - 120), '-18', '#ffd166', 30);
     floater(348, 300, '⛨ +14', '#9fd8ff', 20);
     burst(C.enemies[0].x, C.enemies[0].y - 50, '#ffd166', 34);
@@ -2982,9 +3352,11 @@ function stageShot(scene) {
     newRun(1, 1, seed);
     const R = G.R;
     R.act = 1; R.map = genMap(R, 1); R.gold = 203; R.hp = 54; R.maxHp = 82;
-    for (const id of ['gildedcompass', 'emberheart', 'secondlens', 'tidebottle']) if (!R.relics.includes(id)) R.relics.push(id);
-    R.potions = ['heal', 'brinebomb', null, null];
-    for (const id of ['whirl', 'moontide', 'saltwound', 'fogveil', 'expose', 'deepbreath']) R.deck.push({ id, up: id === 'whirl' ? 1 : 0 });
+    for (const id of ['gildedcompass', 'emberheart', 'secondlens', 'tidebottle', 'archetypelens', 'forgeheart']) if (!R.relics.includes(id)) R.relics.push(id);
+    R.potions = ['heal', 'tidephial', null, null];
+    R.companion = { level: 3, xp: 4, uses: 3 }; R.stats.fusions = 1;
+    for (const id of ['whirl', 'moontide', 'saltwound', 'brineflask', 'brineflask', 'undertow', 'stormchoir', 'floodgate']) R.deck.push({ id, up: id === 'whirl' ? 1 : 0 });
+    R.deck.push({ id: 'shellbreak', up: 1, fused: 'saltward', fusedUp: 1 });
     // walk a plausible route six rooms deep
     let key = reachableKeys()[0];
     for (let step = 0; step < 6 && key; step++) {
@@ -2993,8 +3365,8 @@ function stageShot(scene) {
       const nexts = R.map.nodes[key].next;
       key = nexts[Math.min(nexts.length - 1, step % Math.max(1, nexts.length))];
     }
-    R.stats.kills = 23; R.stats.elites = 1; R.stats.bosses = 1; R.stats.cardsPlayed = 118; R.stats.goldEarned = 640;
-    G.log = ['Act II · The Drowned Gallery.', 'Elite felled: relic gained.', 'Chose a card: Whirlpool Cut+.'];
+    R.stats.kills = 23; R.stats.elites = 1; R.stats.bosses = 1; R.stats.cardsPlayed = 118; R.stats.goldEarned = 640; R.stats.surges = 9;
+    G.log = ['Act II · The Drowned Gallery.', 'Ledger the Chart Gull is Lv 3.', 'Fused Shellbreaker + Salt Ward.'];
     G.screen = 'map';
   } else if (scene === 'reward') {
     newRun(0, 0, seed);
@@ -3014,8 +3386,9 @@ function stageShot(scene) {
     newRun(0, 1, seed);
     const R = G.R;
     R.gold = 386; R.act = 1; R.floor = 17; R.hp = 54; R.maxHp = 90;
-    for (const id of ['merchantsseal', 'moonmirror', 'tidecompass', 'embercrown', 'saltheart']) if (!R.relics.includes(id)) R.relics.push(id);
-    R.potions = ['wardtonic', 'surge', 'heal'];
+    for (const id of ['merchantsseal', 'moonmirror', 'tidecompass', 'embercrown', 'archetypelens']) if (!R.relics.includes(id)) R.relics.push(id);
+    R.potions = ['tidephial', 'bondtonic', 'heal'];
+    R.companion = { level: 2, xp: 3, uses: 1 };
     for (const id of ['shellbreak', 'stormlamp', 'keeperflame', 'saltward', 'whirl', 'prism']) R.deck.push({ id, up: id === 'shellbreak' ? 1 : 0 });
     openShop();
     G.shop.cards = [
@@ -3023,15 +3396,15 @@ function stageShot(scene) {
       { inst: { id: 'glassstorm', up: 0 }, price: 128, sold: false },
       { inst: { id: 'stormchoir', up: 0 }, price: 118, sold: false },
       { inst: { id: 'undertow', up: 1 }, price: 84, sold: false },
-      { inst: { id: 'riptidequeen', up: 0 }, price: 136, sold: false },
+      { inst: { id: 'synergyblade', up: 0 }, price: 136, sold: false },
     ];
     G.shop.relics = [
-      { id: 'stormkey', price: 126, sold: false },
-      { id: 'secondlens', price: 112, sold: false },
+      { id: 'forgeheart', price: 126, sold: false },
+      { id: 'tidechart', price: 112, sold: false },
     ];
     G.shop.potions = [
-      { id: 'wardtonic', price: 42, sold: false },
-      { id: 'surge', price: 48, sold: false },
+      { id: 'tidephial', price: 42, sold: false },
+      { id: 'bondtonic', price: 48, sold: false },
     ];
     G.shop.removePrice = 56;
     G.log = ['The Gull Market, indoors.', 'Merchant Seal: prices cut 25%.'];
@@ -3039,13 +3412,15 @@ function stageShot(scene) {
     newRun(1, 1, seed);
     const R = G.R;
     R.act = 1; R.floor = 20; R.gold = 214; R.hp = 41; R.maxHp = 82;
-    for (const id of ['warmblanket', 'tidecompass', 'embercrown']) if (!R.relics.includes(id)) R.relics.push(id);
-    for (const id of ['shellbreak', 'stormlamp', 'prism', 'undertow', 'galehook', 'stormchoir']) R.deck.push({ id, up: id === 'prism' ? 1 : 0 });
-    G.log = ['A rest site forge: temper, melt, reforge.'];
+    for (const id of ['warmblanket', 'tidecompass', 'embercrown', 'forgeheart']) if (!R.relics.includes(id)) R.relics.push(id);
+    R.companion = { level: 3, xp: 5, uses: 4 }; R.stats.fusions = 1;
+    R.deck[0] = { id: 'shellbreak', up: 1, fused: 'saltward', fusedUp: 1 };
+    for (const id of ['floodgate', 'companioncall', 'prism', 'undertow', 'brineflask', 'stormchoir']) R.deck.push({ id, up: id === 'prism' ? 1 : 0 });
+    G.log = ['A rest site forge: temper, melt,', 'reforge — or FUSE two cards.'];
     G.screen = 'rest';
   } else if (scene === 'ledger') {
     meta.runs = Math.max(meta.runs, 7); meta.wins = Math.max(meta.wins, 2); meta.bestScore = Math.max(meta.bestScore, 4312);
-    for (const id of ['first-light', 'elite', 'act1', 'surge', 'forge', 'daily', 'modifier', 'relics', 'rich']) meta.ach[id] = 1;
+    for (const id of ['first-light', 'elite', 'act1', 'surge', 'forge', 'daily', 'modifier', 'relics', 'rich', 'fusion', 'companion', 'tidephase', 'archetype']) meta.ach[id] = 1;
     if (!meta.history.length) meta.history = [
       { win: true, score: 4312, rating: 'S', keeper: 'Mara Vane', act: 3, floor: 39, seed: 20261213, asc: 1, daily: true, kills: 61, deck: 18, relics: 9 },
       { win: false, score: 2180, rating: 'B', keeper: 'Finn Okafor', act: 2, floor: 24, seed: 777, asc: 0, daily: false, kills: 34, deck: 16, relics: 6 },
@@ -3055,6 +3430,7 @@ function stageShot(scene) {
   } else if (scene === 'menu') {
     G.screen = 'menu';
   }
+  G.toasts = [];
   G.busy = false;
 }
 if (SHOT) stageShot(SHOT);
@@ -3064,5 +3440,8 @@ window.__tidebound = {
   clickHandCard, usePotion, leaveRoom, afterReward, chooseBossRelic,
   openDeckView, aliveEnemies, incomingDamage, rollCardRewards,
   routeForecast, dailySeed, ELITE_MODIFIERS, ACHIEVEMENTS, meta,
+  useCompanion, archetypeInfo, archTierTotal, fuseDeckCards, tidePhase, advanceTide,
+  chargeBond, gainCompanionXp, companionDef, companionState, cardFx, cardCost, cardName, cardText,
+  TIDE_PHASES, COMPANIONS, BOND_MAX, EVENTS,
 };
 requestAnimationFrame(frame);
