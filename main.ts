@@ -42,6 +42,16 @@
 // I-III synergy bonuses that fire in combat; a fourth keeper, Sable
 // Quinn the storm-diver. 67 cards, 33 relics, 12 potions, 20 enemy
 // kinds, 11 events, 22 achievements.
+// v4 systems: the Lantern Constellation, a meta-progression star map of
+// 12 unlockable stars in four branches (Flame/Tide/Gull/Bond) bought with
+// Starlight earned at the end of every run and bending every future climb
+// (+Max HP, starting Block/Flare/Bond, shop discounts, companion level);
+// Storm Markets, wandering-merchant rooms guaranteed in every act with six
+// priced offers (tempered rare, relic, fusion and temper services, tonic
+// bundle, a blood bargain), a rotating -40% storm sale and a once-per-visit
+// haggle that can backfire; and an animated run-summary ledger with a
+// damage-by-combat graph, most-played cards, final deck and relic
+// roll-call. 25 achievements. The coast is re-lit dawn-bright throughout.
 // Four keepers with distinct starter decks/relics/companions, ascension
 // 0-5, seeded runs, run auto-save and meta-progression in localStorage,
 // win/lose ledgers with score and S/A/B/C rating,
